@@ -261,6 +261,8 @@ textarea{font:inherit;color:var(--ink);background:var(--field);border:1px solid 
       <legend>Nasıl gidiliyor</legend>
       <div class="modes" id="modes"></div>
       <p class="small" id="modeNote"></p>
+      <label class="check"><input type="checkbox" id="rideIcon" checked> Seçilen araç çizginin ucunda gitsin</label>
+      <p class="small">Kapatırsan çizginin ucunda kalın turuncu bir ok ilerler; uzun ve virajlı rotalarda daha sade durur.</p>
       <label>Süre <input type="text" id="dur" value="10 Dakika"></label>
     </fieldset>
 
@@ -506,11 +508,11 @@ function drawRoute(pts,prog,c){
   }
   ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle=c.line;
   const q=c.lw*1.5, a0=Math.atan2(sp[1][1]-sp[0][1],sp[1][0]-sp[0][0]);
-  const md=MODES.find(m=>m.id===S.transport), ic=iconImgs[md.i], ride=prog<1&&ic.ok;
-  for(const [p,a] of ride?[[sp[0],a0]]:[[sp[0],a0],[head,ang]]){ctx.save();ctx.translate(p[0],p[1]);ctx.rotate(a);ctx.fillRect(-q,-q,q*2,q*2);ctx.restore()}
+  const md=MODES.find(m=>m.id===S.transport), ic=iconImgs[md.i], useIcon=$("rideIcon").checked, ride=prog<1&&ic.ok&&useIcon, arrow=prog<1&&!useIcon;
+  const at=d=>{d=Math.max(0,Math.min(total,d));let a=0;for(let i=0;i<seg.length;i++){if(a+seg[i]>=d&&seg[i]>0){const f=(d-a)/seg[i];return[sp[i][0]+(sp[i+1][0]-sp[i][0])*f,sp[i][1]+(sp[i+1][1]-sp[i][1])*f]}a+=seg[i]}return sp[sp.length-1]};
+  for(const [p,a] of (ride||arrow)?[[sp[0],a0]]:[[sp[0],a0],[head,ang]]){ctx.save();ctx.translate(p[0],p[1]);ctx.rotate(a);ctx.fillRect(-q,-q,q*2,q*2);ctx.restore()}
   if(ride){ // seçilen araç çizginin ucunda, önü gidiş yönüne bakarak ilerler
     const k=K(), bh=104*k, r=Math.min(bh*1.25/ic.naturalWidth,bh/ic.naturalHeight), iw=ic.naturalWidth*r, ih=ic.naturalHeight*r;
-    const at=d=>{d=Math.max(0,Math.min(total,d));let a=0;for(let i=0;i<seg.length;i++){if(a+seg[i]>=d&&seg[i]>0){const f=(d-a)/seg[i];return[sp[i][0]+(sp[i+1][0]-sp[i][0])*f,sp[i][1]+(sp[i+1][1]-sp[i][1])*f]}a+=seg[i]}return sp[sp.length-1]};
     const L=46*k, p0=at(target-L), p1=at(target+L); let dx=p1[0]-p0[0], dy=p1[1]-p0[1];
     if(Math.abs(dx)<Math.abs(dy)*.12)dx=(sp[sp.length-1][0]-sp[0][0])>=0?1e-3:-1e-3; // dik giderken genel yöne bak
     const right=dx>0, face=md.f==null?-1:md.f, flip=face!==0&&right!==(face>0);
@@ -518,6 +520,13 @@ function drawRoute(pts,prog,c){
     ctx.save(); ctx.globalAlpha=cl(prog*10)*cl((1-prog)*14); ctx.translate(head[0],head[1]); if(flip)ctx.scale(-1,1); ctx.rotate(tilt);
     ctx.shadowColor="rgba(0,0,0,.3)"; ctx.shadowBlur=12*k; ctx.shadowOffsetY=5*k; ctx.imageSmoothingQuality="high";
     ctx.drawImage(ic,-iw/2,-ih*.62,iw,ih); ctx.restore();
+  }
+  if(arrow){ // araç yerine kalın turuncu ok; yönü son birkaç adımın ortalamasından alınır ki virajlarda titremesin
+    const k=K(), hs=Math.max(c.lw*3.2,34*k), p0=at(target-hs*1.6), an=Math.atan2(head[1]-p0[1],head[0]-p0[0]);
+    ctx.save(); ctx.globalAlpha=cl(prog*12)*cl((1-prog)*14); ctx.translate(head[0],head[1]); ctx.rotate(an);
+    ctx.beginPath(); ctx.moveTo(hs*.55,0); ctx.lineTo(-hs*.75,-hs*.7); ctx.lineTo(-hs*.42,0); ctx.lineTo(-hs*.75,hs*.7); ctx.closePath();
+    ctx.shadowColor="rgba(0,0,0,.3)"; ctx.shadowBlur=10*k; ctx.shadowOffsetY=3*k; ctx.lineJoin="round"; ctx.lineWidth=Math.max(3,hs*.14); ctx.strokeStyle="#fff"; ctx.stroke(); ctx.shadowColor="transparent";
+    ctx.fillStyle=c.accent||"#e54c01"; ctx.fill(); ctx.restore();
   }
   ctx.restore();
 }
@@ -724,6 +733,8 @@ $("lblA").oninput=e=>{doc().A.label=e.target.value;syncTitle();draw()};
 $("lblB").oninput=e=>{doc().B.label=e.target.value;syncTitle();draw()};
 $("dur").oninput=()=>{syncSub();draw()};
 for(const id of ["bannerAt","title","sub","showBanner","accent","lineColor","lineW","dash","secs","bg"])$(id).addEventListener("input",draw);
+try{const r=localStorage.getItem("svs:ride");if(r!=null)$("rideIcon").checked=r==="1"}catch(e){}
+$("rideIcon").addEventListener("input",()=>{try{localStorage.setItem("svs:ride",$("rideIcon").checked?"1":"0")}catch(e){} draw()});
 $("fmt").onchange=e=>{
   const [w,h]=e.target.value.split("x").map(Number), old=W();
   cv.width=w; cv.height=h; S.docs.live.view.scale*=w/old;
