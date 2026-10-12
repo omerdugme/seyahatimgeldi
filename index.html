@@ -243,6 +243,7 @@ textarea{font:inherit;color:var(--ink);background:var(--field);border:1px solid 
             <option value="osm">OpenStreetMap</option>
           </select>
         </label>
+        <div id="cartoKeySlot"></div>
         <p class="note" id="liveNote" hidden>Canlı harita bu görünümde yüklenemiyor. İndirdiğin HTML dosyasını tarayıcıda açınca çalışır; burada kendi harita görselinle devam edebilirsin.</p>
       </div>
       <div class="seg" role="group" aria-label="Tıklama aracı">
@@ -358,6 +359,18 @@ function tinted(v,color){
   const x=c.getContext("2d"); x.fillStyle=color; x.fillRect(0,0,c.width,c.height); x.globalCompositeOperation="destination-in"; x.drawImage(p.im,0,0);
   return tintCache[key]=c;
 }
+// CARTO haritaları Eylül 2026'dan beri anahtar istiyor; anahtar girilmemişse anahtarsız OpenStreetMap haritasına geçilir
+const cartoKey=()=>{try{return (localStorage.getItem("svs:cartokey")||"").trim()}catch(e){return ""}};
+const tileId=name=>(name&&name!=="osm"&&!cartoKey())?"osm":(TILES[name]?name:"voyager");
+const tileSt=name=>TILES[tileId(name)];
+const tileSrc=(name,z,x,y)=>{const id=tileId(name), st=TILES[id], k=cartoKey(); return st.u.replace("{s}","abcd"[(x+y)%4]).replace("{z}",z).replace("{x}",x).replace("{y}",y)+(id!=="osm"&&k?"?key="+encodeURIComponent(k):"")};
+function cartoKeyBox(onChange){ // iki haritalı araçta da aynı anahtar kullanılır
+  const lab=document.createElement("label"), inp=document.createElement("input"), note=document.createElement("span");
+  lab.textContent="CARTO harita anahtarı (Voyager, Açık ve Koyu stiller için)"; inp.type="text"; inp.placeholder="Anahtarı buraya yapıştır"; inp.value=cartoKey(); inp.autocomplete="off"; inp.spellcheck=false;
+  note.className="small"; const say=()=>{note.textContent=cartoKey()?"Anahtar kayıtlı; seçtiğin stil kullanılıyor.":"Anahtar yok: harita OpenStreetMap görünümüyle çiziliyor. Ücretsiz anahtarı carto.com/basemaps/apikey adresinden alabilirsin."}; say();
+  inp.onchange=()=>{try{localStorage.setItem("svs:cartokey",inp.value.trim())}catch(e){} say(); onChange&&onChange()};
+  lab.append(inp,note); return lab;
+}
 const TILES={
   voyager:{u:"https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png",px:512,a:"© OpenStreetMap © CARTO"},
   light:{u:"https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}@2x.png",px:512,a:"© OpenStreetMap © CARTO"},
@@ -418,20 +431,20 @@ function fit(){
 /* ---------- tiles ---------- */
 const tileCache=new Map();
 function tile(z,x,y){
-  const st=TILES[S.tileStyle], key=S.tileStyle+"/"+z+"/"+x+"/"+y;
+  const key=tileId(S.tileStyle)+"/"+z+"/"+x+"/"+y;
   let t=tileCache.get(key);
   if(!t){
     t=new Image(); t.crossOrigin="anonymous";
     t.onload=()=>{t.ok=true;S.liveBlocked=false;$("liveNote").hidden=true;draw()};
     t.onerror=()=>{t.bad=true;if(![...tileCache.values()].some(i=>i.ok)){S.liveBlocked=true;$("liveNote").hidden=false}};
-    t.src=st.u.replace("{s}","abcd"[(x+y)%4]).replace("{z}",z).replace("{x}",x).replace("{y}",y);
+    t.src=tileSrc(S.tileStyle,z,x,y);
     tileCache.set(key,t);
     if(tileCache.size>600)tileCache.delete(tileCache.keys().next().value);
   }
   return t;
 }
 function drawTiles(){
-  const v=doc().view, st=TILES[S.tileStyle];
+  const v=doc().view, st=tileSt(S.tileStyle);
   const z=Math.max(1,Math.min(19,Math.round(Math.log2(v.scale/st.px)))), n=1<<z, ts=v.scale/n;
   ctx.fillStyle=S.tileStyle==="dark"?"#222":"#e9e5dd"; ctx.fillRect(0,0,W(),H());
   const x0=Math.floor((v.cx-W()/2/v.scale)*n), x1=Math.floor((v.cx+W()/2/v.scale)*n);
@@ -706,6 +719,7 @@ $("zoomIn").onclick=()=>zoom(1.25); $("zoomOut").onclick=()=>zoom(.8); $("fit").
 $("goA").onclick=()=>geocode("A"); $("goB").onclick=()=>geocode("B");
 for(const k of "AB")$("q"+k).addEventListener("keydown",e=>{if(e.key==="Enter")geocode(k)});
 $("tileStyle").onchange=e=>{S.tileStyle=e.target.value;draw()};
+$("cartoKeySlot").appendChild(cartoKeyBox(()=>draw()));
 $("lblA").oninput=e=>{doc().A.label=e.target.value;syncTitle();draw()};
 $("lblB").oninput=e=>{doc().B.label=e.target.value;syncTitle();draw()};
 $("dur").oninput=()=>{syncSub();draw()};
@@ -1140,10 +1154,10 @@ const bolgeInit=()=>({opacity:35,dim:15,active:0,mode:"image",live:liveInit(),re
   {name:"ALT ŞEHİR",color:"#1c6fd1",pts:[[.05,.25],[.3,.15],[.42,.4],[.3,.75],[.08,.8]],fill:true,dot:true,pin:false,label:true}]});
 const btiles=new Map();
 function btile(style,z,x,y){
-  const st=TILES[style]||TILES.voyager, key=style+"/"+z+"/"+x+"/"+y; let t=btiles.get(key);
+  const key=tileId(style)+"/"+z+"/"+x+"/"+y; let t=btiles.get(key);
   if(!t){t=new Image();t.crossOrigin="anonymous";t.onload=()=>{t.ok=true;BLIVE.blocked=false;const n=$("bolgeLiveNote");if(n)n.hidden=true;sdraw();thumbs()};
     t.onerror=()=>{if(![...btiles.values()].some(i=>i.ok)){BLIVE.blocked=true;const n=$("bolgeLiveNote");if(n)n.hidden=false}};
-    t.src=st.u.replace("{s}","abcd"[(x+y)%4]).replace("{z}",z).replace("{x}",x).replace("{y}",y); btiles.set(key,t); if(btiles.size>500)btiles.delete(btiles.keys().next().value)}
+    t.src=tileSrc(style,z,x,y); btiles.set(key,t); if(btiles.size>500)btiles.delete(btiles.keys().next().value)}
   return t;
 }
 function bolgeT(W,H,v){
@@ -1159,7 +1173,7 @@ function centroid(pts){
 function bolgePaint(g,W,H,k,v,e){
   const T=bolgeT(W,H,v), R=bR(v); g.fillStyle="#e9e5dd"; g.fillRect(0,0,W,H);
   if(T.live){
-    const vw=v.live.view, st=TILES[v.live.style]||TILES.voyager, z=Math.max(1,Math.min(19,Math.round(Math.log2(T.s/st.px)))), n=1<<z, ts=T.s/n;
+    const vw=v.live.view, st=tileSt(v.live.style), z=Math.max(1,Math.min(19,Math.round(Math.log2(T.s/st.px)))), n=1<<z, ts=T.s/n;
     const x0=Math.floor((vw.cx-W/2/T.s)*n), x1=Math.floor((vw.cx+W/2/T.s)*n), y0=Math.max(0,Math.floor((vw.cy-H/2/T.s)*n)), y1=Math.min(n-1,Math.floor((vw.cy+H/2/T.s)*n));
     for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const t=btile(v.live.style,z,((x%n)+n)%n,y); if(t.ok)g.drawImage(t,Math.floor((x/n-vw.cx)*T.s+W/2),Math.floor((y/n-vw.cy)*T.s+H/2),Math.ceil(ts)+1,Math.ceil(ts)+1)}
     g.font=Fn(400,16*k); g.textAlign="right"; g.textBaseline="alphabetic"; const tw=g.measureText(st.a).width;
@@ -1208,7 +1222,7 @@ function bolgeForm(box,tp){
     const row=mk("div",{className:"row"}), stl=mk("label",{textContent:"Harita stili"}), ss=mk("select",{id:"f_bolge_style"});
     [["voyager","Voyager (renkli)"],["light","Açık"],["dark","Koyu"],["osm","OpenStreetMap"]].forEach(o=>ss.add(new Option(o[1],o[0]))); ss.value=v.live.style; ss.onchange=()=>{v.live.style=ss.value;save()}; stl.appendChild(ss);
     const zo=mk("button",{textContent:"−"}), zi=mk("button",{textContent:"+"}); zo.setAttribute("aria-label","Uzaklaş"); zi.setAttribute("aria-label","Yakınlaş");
-    zo.onclick=()=>{v.live.view.scale=Math.max(256*8,v.live.view.scale*.8);save()}; zi.onclick=()=>{v.live.view.scale=Math.min(256*Math.pow(2,19)*2,v.live.view.scale*1.25);save()}; row.append(stl,zo,zi); box.appendChild(row);
+    zo.onclick=()=>{v.live.view.scale=Math.max(256*8,v.live.view.scale*.8);save()}; zi.onclick=()=>{v.live.view.scale=Math.min(256*Math.pow(2,19)*2,v.live.view.scale*1.25);save()}; row.append(stl,zo,zi); box.appendChild(row); box.appendChild(cartoKeyBox(()=>{sdraw();thumbs()}));
     const ln=mk("p",{className:"note",id:"bolgeLiveNote",textContent:"Canlı harita bu görünümde yüklenemiyor. İndirdiğin HTML dosyasını tarayıcıda açınca çalışır; burada kendi harita görselinle devam edebilirsin."}); ln.hidden=!BLIVE.blocked; box.appendChild(ln);
   }
   const ml=mk("label",{textContent:"Harita görseli (ekran görüntüsü)"}), mi=mk("input",{type:"file",id:"f_bolge_map",accept:"image/*"}), note=mk("span",{className:"small"});
