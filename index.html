@@ -825,7 +825,8 @@ const glyphTube=(g,cx,cy,s,e)=>{
 };
 
 /* --- bilgi kartı (tur, konaklama) --- */
-function infoSize(g,k,o){const st=o.stats.filter(s=>s[1]);return [880*k,(160+(st.length?136:0)+(o.list.length?o.list.length*58+34:0))*k]}
+const infoWrap=(g,k,o,w)=>{g.font=Fn(500,28*k); let y=0; return o.list.map(t=>{const l=kWrap(g,t,w-80*k-34*k), r={l:l.length?l:[t],y}; y+=(58+(r.l.length-1)*36)*k; return r})};
+function infoSize(g,k,o){const st=o.stats.filter(s=>s[1]), w=Math.max(480*k,boxW(o,k)), L=infoWrap(g,k,o,w), lh=L.length?L[L.length-1].y+(58+(L[L.length-1].l.length-1)*36)*k+34*k:0; return [w,(160+(st.length?136:0))*k+lh]}
 function infoPaint(g,k,o,e,w,h){
   const st=o.stats.filter(s=>s[1]), pad=40*k; let y=160*k;
   shadowBox(g,k,0,0,w,h,"#fff"); g.fillStyle=e.accent; g.fillRect(0,0,w,y);
@@ -842,10 +843,10 @@ function infoPaint(g,k,o,e,w,h){
   }
   if(o.list.length){
     g.fillStyle=HAIR; g.fillRect(pad,y,w-pad*2,2*k); y+=14*k;
-    o.list.forEach((t,i)=>{const p=easeOut(e.P(.7+i*.15,.4));
+    infoWrap(g,k,o,w).forEach((r,i)=>{const p=easeOut(e.P(.7+i*.15,.4));
       g.save(); g.globalAlpha*=p; g.translate((1-p)*-18*k,0);
-      g.fillStyle=e.accent; g.fillRect(pad,y+i*58*k+20*k,14*k,14*k);
-      g.fillStyle=INK; g.font=Fn(500,fitSize(g,t,500,28*k,w-pad*2-34*k)); g.fillText(t,pad+34*k,y+i*58*k+38*k); g.restore()});
+      g.fillStyle=e.accent; g.fillRect(pad,y+r.y+20*k,14*k,14*k);
+      g.fillStyle=INK; g.font=Fn(500,28*k); r.l.forEach((l,j)=>g.fillText(l,pad+34*k,y+r.y+38*k+j*36*k)); g.restore()});
   }
 }
 
@@ -1394,6 +1395,9 @@ function planForm(box,tp){
   cv2.addEventListener("pointercancel",()=>{d=null});
 }
 
+const BOXW=640; // kutuların varsayılan en geniş hali: 16:9 ekranın üçte biri; uzun yazılar bu genişlikte alt satıra kayar
+const boxW=(v,k)=>(v&&v.boxw!=null?+v.boxw:33.3)/100*1920*k; // "Kutu genişliği" ayarı: 16:9 ekran genişliğinin yüzdesi
+const BOXF={k:"boxw",l:"Kutunun en geniş hali (ekran genişliğinin yüzdesi; uzun yazı bu genişlikte alt satıra kayar)",t:"range",d:33,min:20,max:80,unit:"%"};
 /* --- sağdan çıkan kartlar: hesap (kalemler + toplam) ve bilgi (serbest metin) --- */
 function cardHead(g,k,title,w,accent){ // turuncu başlık bandı, başlık ortalı
   g.fillStyle=accent; g.fillRect(0,0,w,72*k); g.fillStyle="#fff"; g.textAlign="center"; g.textBaseline="middle";
@@ -1411,24 +1415,27 @@ function hesapInit(){ // eski sürümde tek metin kutusuna yazılmış kalemler 
   return Object.assign(base,{items:[["Hadžijski Cevap","28"],["Klepe","26"],["Half half","27"],["Baklava","12"],["Somun","5"],["Bira San Servolo","8"],["Beyaz Şarap","7"]].map(r=>({name:r[0],a:r[1],b:""}))});
 }
 function hesapGeo(g,k,v){
-  const items=(v.items||[]).filter(it=>(it.name||"").trim()||hNum(it.a)!=null), note=hNote(v), noteH=note.length?(note.length*34+14)*k:0, bodyH=(54+Math.max(1,items.length)*36+18)*k+noteH, pad=44*k, gap=64*k;
+  const items=(v.items||[]).filter(it=>(it.name||"").trim()||hNum(it.a)!=null), note0=hNote(v), pad=44*k, gap=64*k;
   const hasTotal=items.some(it=>hNum(it.a)!=null)||!!(v.total||"").trim();
   // genişlik en uzun içeriğe göre: başlık, en uzun kalem satırı ve toplam satırından hangisi genişse
-  g.font=Fn(500,42*k); let need=g.measureText(v.title||"").width+pad*2; g.font=Fn(500,26*k); note.forEach(l=>{need=Math.max(need,g.measureText(l).width+pad*2)}); g.font=Fn(500,29*k);
+  g.font=Fn(500,42*k); let need=g.measureText(v.title||"").width+pad*2; g.font=Fn(500,26*k); note0.forEach(l=>{need=Math.max(need,g.measureText(l).width+pad*2)}); g.font=Fn(500,29*k);
   items.forEach(it=>{const amt=hAmt(it,v), nm=(it.name||"").trim(); need=Math.max(need,g.measureText(nm&&amt?nm+":":nm).width+(amt?gap+g.measureText(amt).width:0)+pad*2)});
   if(hasTotal){let total=(v.total||"").trim(); if(!total){const sum=key=>items.reduce((a,it)=>a+(hNum(it[key])||0)*hQty(it),0), any=key=>items.some(it=>hNum(it[key])!=null); total=hAmt({a:any("a")?sum("a"):"",b:any("b")?sum("b"):""},v,1)}
     g.font=Fn(700,29*k); need=Math.max(need,g.measureText((v.totalLabel||"TOPLAM")+":").width+gap+g.measureText(total).width+pad*2)}
-  const w=Math.max(360*k,Math.ceil(need));
-  return {w,items,note,noteH,bodyH,hasTotal,h:(72+8)*k+bodyH+(hasTotal?(12+65)*k:0)};
+  const w=Math.max(360*k,Math.min(boxW(v,k),Math.ceil(need)));
+  g.font=Fn(500,26*k); const note=note0.flatMap(l=>kWrap(g,l,w-pad*2)), noteH=note.length?(note.length*34+14)*k:0;
+  g.font=Fn(500,29*k); let yy=0; const rows=items.map(it=>{const amt=hAmt(it,v), nm=(it.name||"").trim(), aw=amt?g.measureText(amt).width:0, lines=kWrap(g,nm&&amt?nm+":":nm,Math.max(90*k,w-pad*2-aw-24*k)); const r={it,amt,lines:lines.length?lines:[""],y:yy}; yy+=(36+(r.lines.length-1)*32)*k; return r}); // uzun kalem adı alt satıra kayar
+  const bodyH=(54+18)*k+Math.max(36*k,yy)+noteH;
+  return {w,items,rows,note,noteH,bodyH,hasTotal,h:(72+8)*k+bodyH+(hasTotal?(12+65)*k:0)};
 }
 function hesapPaint(g,k,v,e,w,h){
   const o=hesapGeo(g,k,v), pad=44*k, by=80*k;
   g.save(); g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=26*k; g.shadowOffsetY=8*k; g.fillStyle="#fff"; g.fillRect(0,by,w,o.bodyH); g.restore();
   cardHead(g,k,v.title||"",w,e.accent);
   if(o.note.length){const p=easeOut(e.P(.45,.35)); g.save(); g.globalAlpha*=p; g.fillStyle="#6f675f"; g.textBaseline="alphabetic"; g.textAlign="left"; g.font=Fn(500,26*k); o.note.forEach((l,j)=>g.fillText(l,pad,by+(68+j*34)*k)); g.restore()} // kalemlerin üstündeki serbest yazı
-  o.items.forEach((it,i)=>{const p=easeOut(e.P(.55+i*.14,.35)), y=by+o.noteH+(54+i*36+22)*k, amt=hAmt(it,v), nm=(it.name||"").trim();
+  o.rows.forEach((r,i)=>{const p=easeOut(e.P(.55+i*.14,.35)), y=by+o.noteH+(54+22)*k+r.y;
     g.save(); g.globalAlpha*=p; g.translate((1-p)*18*k,0); g.fillStyle="#232323"; g.textBaseline="alphabetic"; g.font=Fn(500,29*k);
-    g.textAlign="right"; g.fillText(amt,w-pad,y); const aw=g.measureText(amt).width; g.textAlign="left"; g.fillText(nm&&amt?nm+":":nm,pad,y,Math.max(60*k,w-pad*2-aw-24*k)); g.restore()});
+    g.textAlign="right"; g.fillText(r.amt,w-pad,y); g.textAlign="left"; r.lines.forEach((l,j)=>g.fillText(l,pad,y+j*32*k)); g.restore()});
   if(!o.hasTotal)return;
   const tp=e.P(.55+o.items.length*.14,.8), ty=by+o.bodyH+12*k; let total=(v.total||"").trim();
   if(!total){const f=easeOut(e.R(.55+o.items.length*.14,.8)), sum=key=>o.items.reduce((a,it)=>a+(hNum(it[key])||0)*hQty(it),0), any=key=>o.items.some(it=>hNum(it[key])!=null);
@@ -1455,9 +1462,10 @@ function hesapForm(box,tp){
   const add=mk("button",{textContent:"Kalem ekle"}); add.onclick=()=>{v.items.push({name:"",a:"",b:""});rebuild();const el=$("f_ekstre_"+(v.items.length-1)+"_name");if(el)el.focus()}; box.appendChild(add);
   const dl=mk("label",{className:"check"}), dc=mk("input",{type:"checkbox",id:"f_ekstre_dec",checked:v.dec!==false}); dc.onchange=()=>{v.dec=dc.checked;save()}; dl.append(dc,document.createTextNode(" Kuruşları göster (28,00)")); box.appendChild(dl);
   const tr=mk("div",{className:"row"}); tr.append(text("totalLabel","Toplam etiketi")[0],text("total","Toplam (boşsa hesaplanır)")[0]); box.appendChild(tr);
+  { const lab=mk("label",{className:"rangelab"}), cap=mk("span"), r=mk("input",{type:"range",id:"f_ekstre_boxw",min:20,max:80,step:1,value:v.boxw==null?33:v.boxw}); const show=()=>{cap.textContent="Kartın en geniş hali: %"+r.value+" (uzun kalem adları bu genişlikte alt satıra kayar)"}; show(); r.oninput=()=>{v.boxw=+r.value;show();save()}; lab.append(cap,r); box.appendChild(lab) }
 }
 function bilgiGeo(g,k,v){
-  const maxW=806*k, pad=44*k; g.font=Fn(500,29*k); const rows=[];
+  const maxW=boxW(v,k), pad=44*k; g.font=Fn(500,29*k); const rows=[];
   (v.text||"").split("\n").forEach(par=>{if(!par.trim()){rows.push(null);return} kWrap(g,par,maxW-pad*2).forEach(l=>rows.push(l))});
   while(rows.length&&rows[rows.length-1]===null)rows.pop();
   // genişlik en uzun satıra göre daralır; uzun paragraflar en fazla eski genişlikte kırılır
@@ -1712,8 +1720,9 @@ function isimPaint(g,k0,v,e,w,h){
 function fiyatGeo(g,k,v){
   k*=(v.scale==null?100:+v.scale)/100; const label=(v.label||"").trim(), price=(v.price||"").trim(), note=(v.note||"").trim(), pad=40*k, ps=120*k, ls=28*k, ns=30*k;
   g.font=Fn(700,ls); const labW=label?spacedW(g,label,ls*.16):0; g.font=Fn(900,ps); const priW=g.measureText(price).width; g.font=Fn(500,ns); const noteW=note?g.measureText(note).width:0;
-  const labH=label?64*k:0, priH=150*k, noteH=note?62*k:0;
-  return {k,label,price,note,pad,ps,ls,ns,labH,priH,noteH,w:Math.max(labW,priW,noteW,160*k)+pad*2,h:labH+priH+noteH};
+  const w=Math.min(Math.max(labW,priW,noteW,160*k)+pad*2,Math.max(boxW(v,k)*(v.scale==null?1:100/+v.scale),priW+pad*2)), noteL=note?kWrap(g,note,w-pad*2):[]; // uzun not alt satıra kayar
+  const labH=label?64*k:0, priH=150*k, noteH=noteL.length?(26+noteL.length*36)*k:0;
+  return {k,label,price,note,noteL,pad,ps,ls,ns,labH,priH,noteH,w,h:labH+priH+noteH};
 }
 function fiyatPaint(g,k0,v,e,w,h){
   const o=fiyatGeo(g,k0,v), k=o.k; g.textBaseline="middle"; g.textAlign="center";
@@ -1724,12 +1733,12 @@ function fiyatPaint(g,k0,v,e,w,h){
   if(m&&v.count!==false){const dec=m[3]?m[3].length:0, val=parseFloat(m[1]+(dec?"."+m[3]:"")), cur=val*easeOut(e.R(.35,1.1)), sx=cur.toFixed(dec);
     txt=o.price.slice(0,m.index)+(dec?sx.replace(".",m[2][0]):sx)+o.price.slice(m.index+m[0].length)}
   const p=easeOut(e.P(.25,.5)); g.save(); g.globalAlpha*=p; g.fillStyle="#fff"; g.font=Fn(900,o.ps); g.fillText(txt,w/2,o.labH+o.priH/2+6*k); g.restore();
-  if(o.note){const p2=easeOut(e.P(.9,.5)); g.fillStyle="#fff"; g.fillRect(0,h-o.noteH,w,o.noteH); g.save(); g.globalAlpha*=p2; g.fillStyle="#232323"; g.font=Fn(500,o.ns); g.fillText(o.note,w/2,h-o.noteH/2+2*k); g.restore()}
+  if(o.noteL.length){const p2=easeOut(e.P(.9,.5)); g.fillStyle="#fff"; g.fillRect(0,h-o.noteH,w,o.noteH); g.save(); g.globalAlpha*=p2; g.fillStyle="#232323"; g.font=Fn(500,o.ns); o.noteL.forEach((l,j)=>g.fillText(l,w/2,h-o.noteH+(31+j*36)*k)); g.restore()}
 }
 /* --- ipucu kartı: solda turuncu şerit, üstte ikon ve etiket, altında metin --- */
 const TIP_KINDS={ipucu:"İPUCU",dikkat:"DİKKAT",bilgi:"BİLİYOR MUYDUN?",tasarruf:"TASARRUF"};
 function ipucuGeo(g,k,v){
-  const maxW=820*k, bar=14*k, pad=40*k, label=((v.label||"").trim()||TIP_KINDS[v.kind||"ipucu"]||""), rows=[]; g.font=Fn(500,32*k);
+  const maxW=boxW(v,k), bar=14*k, pad=40*k, label=((v.label||"").trim()||TIP_KINDS[v.kind||"ipucu"]||""), rows=[]; g.font=Fn(500,32*k);
   (v.text||"").split("\n").forEach(par=>{if(!par.trim()){rows.push(null);return} kWrap(g,par,maxW-bar-pad*2).forEach(l=>rows.push(l))}); while(rows.length&&rows[rows.length-1]===null)rows.pop();
   let need=Math.max(0,...rows.map(l=>l?g.measureText(l).width:0)); g.font=Fn(800,30*k); need=Math.max(need,64*k+spacedW(g,label,30*k*.12));
   const headH=96*k, lh=42*k; return {bar,pad,label,rows,headH,lh,w:Math.max(380*k,Math.ceil(need)+bar+pad*2),h:headH+rows.length*lh+34*k};
@@ -2218,7 +2227,7 @@ const TPL=[
   size:(g,k,v)=>{const o=hesapGeo(g,k,v);return [o.w,o.h]},paint:hesapPaint},
  {id:"bilgi",name:"Bilgi Kartı",desc:"Başlık ve serbest metinli bilgi kartı; sağ kenarından açılır, toplam satırı yok.",pos:"alt-sag",edge:"right",inDur:1.2,outDur:.9,secs:8,
   fields:[{k:"title",l:"Başlık",d:"Havalimanı Shuttle Bus"},{k:"showTitle",l:"Başlığı göster",t:"check",d:true},
-   {k:"text",l:"Metin (paragraf için boş satır bırak)",t:"area",rows:10,d:"Havalimanı shuttle otobüsünün şehre geliş ve havalimanına dönüş güzergâhları farklıdır. Dönüşte Old Town'a en yakın biniş noktası Cable Car durağıdır.\n\nGidiş: Havalimanı → Ploce Gate (Old Town) → Gruž Otobüs Terminali\n\nDönüş: Gruž Otobüs Terminali → Grawe Durağı → Cable Car (Old Town) → Havalimanı"}],
+   {k:"text",l:"Metin (paragraf için boş satır bırak)",t:"area",rows:10,d:"Havalimanı shuttle otobüsünün şehre geliş ve havalimanına dönüş güzergâhları farklıdır. Dönüşte Old Town'a en yakın biniş noktası Cable Car durağıdır.\n\nGidiş: Havalimanı → Ploce Gate (Old Town) → Gruž Otobüs Terminali\n\nDönüş: Gruž Otobüs Terminali → Grawe Durağı → Cable Car (Old Town) → Havalimanı"},BOXF],
   size:(g,k,v)=>{const o=bilgiGeo(g,k,v);return [o.w,o.h]},paint:bilgiPaint},
  {id:"etiket",name:"Yer Etiketi",desc:"Bir yemeği ya da gezi noktasını gösteren nokta, çizgi ve etiket. Önizlemede sürükleyerek yerleştir.",pos:"orta",overlay:etiketPaint,
   fields:[{k:"small",l:"Küçük etiket (özgün adı)",d:"Hadžijski ćevap"},{k:"showSmall",l:"Küçük etiketi göster",t:"check",d:true},
@@ -2229,12 +2238,12 @@ const TPL=[
    {k:"scale",l:"Boyut",t:"range",d:100,min:50,max:300,unit:"%"}]},
  {id:"tur",name:"Tur Tanıtım",desc:"Turun adı, süresi, fiyatı ve öne çıkanları.",pos:"orta",
   fields:[{k:"eyebrow",l:"Üst etiket",d:"REHBERLİ TUR"},{k:"title",l:"Tur adı",d:"Eski Şehir Yürüyüş Turu"},{k:"s1",l:"Süre",d:"2,5 Saat"},{k:"s2",l:"Fiyat",d:"25 €"},{k:"s3",l:"Kalkış",d:"10:00"},
-   {k:"list",l:"Öne çıkanlar (her satıra bir tane)",t:"area",d:"Toompea Kalesi\nAlexander Nevsky Katedrali\nKohtuotsa seyir terası"}],
-  map:v=>({eyebrow:v.eyebrow,title:v.title,stats:[["SÜRE",v.s1],["FİYAT",v.s2],["KALKIŞ",v.s3]],list:lines(v.list)})},
+   {k:"list",l:"Öne çıkanlar (her satıra bir tane)",t:"area",d:"Toompea Kalesi\nAlexander Nevsky Katedrali\nKohtuotsa seyir terası"},BOXF],
+  map:v=>({eyebrow:v.eyebrow,title:v.title,stats:[["SÜRE",v.s1],["FİYAT",v.s2],["KALKIŞ",v.s3]],list:lines(v.list),boxw:v.boxw})},
  {id:"konaklama",name:"Konaklama Tanıtım",desc:"Otelin adı, gecelik fiyatı, puanı ve artıları.",pos:"orta",
   fields:[{k:"eyebrow",l:"Üst etiket",d:"KONAKLAMA"},{k:"title",l:"Otel adı",d:"Eski Şehir Butik Otel"},{k:"s1",l:"Gecelik",d:"140 €"},{k:"s2",l:"Puan",d:"9,1 / 10"},{k:"s3",l:"Konum",d:"Eski Şehir"},
-   {k:"list",l:"Artılar (her satıra bir tane)",t:"area",d:"Kahvaltı dahil\nMeydana 2 dakika\nÜcretsiz Wi-Fi"}],
-  map:v=>({eyebrow:v.eyebrow,title:v.title,stats:[["GECELİK",v.s1],["PUAN",v.s2],["KONUM",v.s3]],list:lines(v.list)})},
+   {k:"list",l:"Artılar (her satıra bir tane)",t:"area",d:"Kahvaltı dahil\nMeydana 2 dakika\nÜcretsiz Wi-Fi"},BOXF],
+  map:v=>({eyebrow:v.eyebrow,title:v.title,stats:[["GECELİK",v.s1],["PUAN",v.s2],["KONUM",v.s3]],list:lines(v.list),boxw:v.boxw})},
  {id:"bolge",name:"Nerede Kalınır",desc:"Harita üzerinde yanıp sönen bölgeler, noktalar, pinler ve bölge adları.",pos:"orta",fields:[],
   engine:"bolge",full:bolgePaint,init:bolgeInit,form:bolgeForm,has:sv=>Array.isArray(sv.regions)},
  {id:"pinler",name:"Harita Pinleri",desc:"Haritada birden fazla yeri pin ve adıyla gösterir; pinler sırayla düşer.",pos:"orta",fields:[],
@@ -2306,12 +2315,12 @@ const TPL=[
   size:(g,k,v)=>{const o=isimGeo(g,k,v);return [o.w,o.h]},paint:isimPaint},
  {id:"fiyat",name:"Fiyat Etiketi",desc:"Tek başına duran fiyat etiketi: ne olduğu, dev fiyat ve altında not; fiyat sayarak gelir.",pos:"alt-sag",secs:5,
   fields:[{k:"label",l:"Ne fiyatı (boş bırakılabilir)",d:"GİRİŞ ÜCRETİ"},{k:"price",l:"Fiyat",d:"12 €"},{k:"note",l:"Alt not (boş bırakılabilir)",d:"Öğrenci 6 € · 7 yaş altı ücretsiz"},
-   {k:"count",l:"Fiyat sıfırdan sayarak gelsin",t:"check",d:true},{k:"scale",l:"Boyut",t:"range",d:100,min:50,max:200,unit:"%"}],
+   {k:"count",l:"Fiyat sıfırdan sayarak gelsin",t:"check",d:true},{k:"scale",l:"Boyut",t:"range",d:100,min:50,max:200,unit:"%"},BOXF],
   size:(g,k,v)=>{const o=fiyatGeo(g,k,v);return [o.w,o.h]},paint:fiyatPaint},
  {id:"ipucu",name:"İpucu Kartı",desc:"İkonlu kısa tavsiye kartı: ipucu, dikkat, biliyor muydun ya da tasarruf.",pos:"alt-sag",edge:"right",inDur:1,outDur:.8,secs:7,
   fields:[{k:"kind",l:"Tür",t:"select",d:"ipucu",opts:[["ipucu","İpucu (ampul)"],["dikkat","Dikkat (ünlem)"],["bilgi","Biliyor muydun? (i)"],["tasarruf","Tasarruf (€)"]]},
    {k:"label",l:"Etiket (boş bırakırsan türün adı yazılır)",d:""},
-   {k:"text",l:"Metin",t:"area",rows:5,d:"Müze kartını gişe yerine internetten al: hem sıra beklemezsin hem de iki müzeden sonra kendini amorti eder."}],
+   {k:"text",l:"Metin",t:"area",rows:5,d:"Müze kartını gişe yerine internetten al: hem sıra beklemezsin hem de iki müzeden sonra kendini amorti eder."},BOXF],
   size:(g,k,v)=>{const o=ipucuGeo(g,k,v);return [o.w,o.h]},paint:ipucuPaint},
  {id:"bitis",name:"Bitiş Ekranı",desc:"Kapanış: ortada kanal adı, abone ol ve sosyal hesaplar; istersen YouTube bitiş öğeleri için video çerçeveli düzen.",pos:"orta",full:bitisPaint,secs:15,inDur:.5,outDur:.6,
   fields:[{k:"layout",l:"Düzen",t:"seg",d:"marka",opts:[["marka","Ortada kanal adı"],["video","Video çerçeveli"]]},
@@ -2441,6 +2450,13 @@ const TPL=[
 TPL.forEach(t=>{if(t.map){t.size=(g,k,v)=>infoSize(g,k,t.map(v));t.paint=(g,k,v,e,w,h)=>infoPaint(g,k,t.map(v),e,w,h)}});
 
 function renderTpl(g,W,H,tp,vals,t,D,o){
+  // yeşil ekranda gölge yeşille karışıp kenarlarda koyu yeşil bir hale bırakır; bu yüzden yeşil zeminde hiçbir gölge çizilmez ve kart konumları tam piksele oturur
+  if(o.bg!=="green"||tp.full)return renderTpl0(g,W,H,tp,vals,t,D,o);
+  Object.defineProperty(g,"shadowColor",{configurable:true,get:()=>"rgba(0,0,0,0)",set:()=>{}}); Object.defineProperty(g,"shadowBlur",{configurable:true,get:()=>0,set:()=>{}});
+  const tr=g.translate; g.translate=function(x,y){const m=this.getTransform(); return tr.call(this,m.a===1&&m.d===1?Math.round(x):x,m.a===1&&m.d===1?Math.round(y):y)};
+  try{return renderTpl0(g,W,H,tp,vals,t,D,o)} finally{delete g.shadowColor; delete g.shadowBlur; delete g.translate}
+}
+function renderTpl0(g,W,H,tp,vals,t,D,o){
   const k=Math.min(W,H)/1080;
   g.setTransform(1,0,0,1,0,0); g.globalAlpha=1;
   if(o.bg==="image"&&o.img){const nw=o.img.naturalWidth||o.img.width,nh=o.img.naturalHeight||o.img.height,s=Math.max(W/nw,H/nh),iw=nw*s,ih=nh*s;g.drawImage(o.img,(W-iw)/2,(H-ih)/2,iw,ih)}
