@@ -127,6 +127,7 @@ input[type=color]{width:44px;height:34px;padding:2px;border:1px solid var(--line
 .itemrow input{min-width:0;flex:1 1 70px}
 .itemrow input:first-child{flex:2.2 1 110px}
 .itemrow button{flex:none;padding:6px 10px}
+.itemrow input.qty{flex:0 0 58px;width:58px}
 .crumb{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline}
 .back{color:var(--muted);text-decoration:none}
 .back:hover{color:var(--accent)}
@@ -182,6 +183,7 @@ textarea{font:inherit;color:var(--ink);background:var(--field);border:1px solid 
         <label>Ortaya çıkış (sn) <input type="number" id="in2" min="0.1" max="5" step="0.1" value="0.5"></label>
         <label>Kayboluş (sn) <input type="number" id="out2" min="0.1" max="5" step="0.1" value="0.4"></label>
       </div>
+      <label class="check"><input type="checkbox" id="exit2" checked> Sonda kaybolsun (kapatırsan grafik son karede ekranda kalır)</label>
       <div class="row">
         <label>Format
           <select id="fmt2"><option value="1920x1080">16:9 yatay (1080p)</option><option value="3840x2160">16:9 yatay (4K)</option><option value="1080x1920">9:16 dikey (1080p)</option><option value="2160x3840">9:16 dikey (4K)</option><option value="1080x1080">1:1 kare</option><option value="2160x2160">1:1 kare (4K)</option></select>
@@ -195,7 +197,6 @@ textarea{font:inherit;color:var(--ink);background:var(--field);border:1px solid 
         <select id="bg2"><option value="green">Yeşil ekran</option><option value="alpha">Saydam (alfa kanallı)</option><option value="dark">Koyu</option><option value="image">Kendi görselim</option></select>
       </label>
       <label id="bgFileBox" hidden>Arka plan görseli <input type="file" id="bgFile" accept="image/*"></label>
-      <label class="check"><input type="checkbox" id="exit2" checked> Sonda kaybolarak çıksın</label>
     </fieldset>
   </aside>
 </div>
@@ -1400,36 +1401,40 @@ function cardHead(g,k,title,w,accent){ // turuncu başlık bandı, başlık orta
 }
 const hNum=t=>{const a=parseAmt(String(t==null?"":t));return a&&isFinite(a.v)?a.v:null};
 const hFmt=(n,v)=>n.toLocaleString("tr-TR",{minimumFractionDigits:v.dec===false?0:2,maximumFractionDigits:2});
-const hAmt=(it,v,f)=>{const a=hNum(it.a), b=v.cur2?hNum(it.b):null, p=[]; f=f==null?1:f;
-  if(a!=null)p.push(hFmt(a*f,v)+" "+(v.cur||"Euro")); if(b!=null)p.push(hFmt(b*f,v)+" "+v.cur2); return p.join(" / ")};
+const hQty=it=>{const q=hNum(it.q); return q!=null&&q>0?q:1};
+const hAmt=(it,v,f)=>{const a=hNum(it.a), b=v.cur2?hNum(it.b):null, p=[], q=f==null?hQty(it):1; f=f==null?1:f; const pre=q!==1?String(q).replace(".",",")+" x ":""; // adetli kalem: "2 x 3,00 Euro"
+  if(a!=null)p.push(pre+hFmt(a*f,v)+" "+(v.cur||"Euro")); if(b!=null)p.push(pre+hFmt(b*f,v)+" "+v.cur2); return p.join(" / ")};
+const hNote=v=>String(v.note||"").split("\n").map(x=>x.trim()).filter(Boolean);
 function hesapInit(){ // eski sürümde tek metin kutusuna yazılmış kalemler varsa onları satırlara çevirir
   const sv=store.get("ekstre"), base={title:sv.title||"Taj Mahal Old Town",cur:"Euro",cur2:"",dec:true,totalLabel:sv.totalLabel||"TOPLAM",total:sv.total||""};
   if(typeof sv.rows==="string"&&sv.rows.trim())return Object.assign(base,{items:parseRows(sv.rows).map(r=>({name:r.a,a:r.amt?String(r.amt.v).replace(".",","):"",b:""}))});
   return Object.assign(base,{items:[["Hadžijski Cevap","28"],["Klepe","26"],["Half half","27"],["Baklava","12"],["Somun","5"],["Bira San Servolo","8"],["Beyaz Şarap","7"]].map(r=>({name:r[0],a:r[1],b:""}))});
 }
 function hesapGeo(g,k,v){
-  const items=(v.items||[]).filter(it=>(it.name||"").trim()||hNum(it.a)!=null), bodyH=(54+Math.max(1,items.length)*36+18)*k, pad=44*k, gap=64*k;
+  const items=(v.items||[]).filter(it=>(it.name||"").trim()||hNum(it.a)!=null), note=hNote(v), noteH=note.length?(note.length*34+14)*k:0, bodyH=(54+Math.max(1,items.length)*36+18)*k+noteH, pad=44*k, gap=64*k;
   const hasTotal=items.some(it=>hNum(it.a)!=null)||!!(v.total||"").trim();
   // genişlik en uzun içeriğe göre: başlık, en uzun kalem satırı ve toplam satırından hangisi genişse
-  g.font=Fn(500,42*k); let need=g.measureText(v.title||"").width+pad*2; g.font=Fn(500,29*k);
+  g.font=Fn(500,42*k); let need=g.measureText(v.title||"").width+pad*2; g.font=Fn(500,26*k); note.forEach(l=>{need=Math.max(need,g.measureText(l).width+pad*2)}); g.font=Fn(500,29*k);
   items.forEach(it=>{const amt=hAmt(it,v), nm=(it.name||"").trim(); need=Math.max(need,g.measureText(nm&&amt?nm+":":nm).width+(amt?gap+g.measureText(amt).width:0)+pad*2)});
-  if(hasTotal){let total=(v.total||"").trim(); if(!total){const sum=key=>items.reduce((a,it)=>a+(hNum(it[key])||0),0), any=key=>items.some(it=>hNum(it[key])!=null); total=hAmt({a:any("a")?sum("a"):"",b:any("b")?sum("b"):""},v,1)}
+  if(hasTotal){let total=(v.total||"").trim(); if(!total){const sum=key=>items.reduce((a,it)=>a+(hNum(it[key])||0)*hQty(it),0), any=key=>items.some(it=>hNum(it[key])!=null); total=hAmt({a:any("a")?sum("a"):"",b:any("b")?sum("b"):""},v,1)}
     g.font=Fn(700,29*k); need=Math.max(need,g.measureText((v.totalLabel||"TOPLAM")+":").width+gap+g.measureText(total).width+pad*2)}
   const w=Math.max(360*k,Math.ceil(need));
-  return {w,items,bodyH,hasTotal,h:(72+8)*k+bodyH+(hasTotal?(12+65)*k:0)};
+  return {w,items,note,noteH,bodyH,hasTotal,h:(72+8)*k+bodyH+(hasTotal?(12+65)*k:0)};
 }
 function hesapPaint(g,k,v,e,w,h){
   const o=hesapGeo(g,k,v), pad=44*k, by=80*k;
   g.save(); g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=26*k; g.shadowOffsetY=8*k; g.fillStyle="#fff"; g.fillRect(0,by,w,o.bodyH); g.restore();
   cardHead(g,k,v.title||"",w,e.accent);
-  o.items.forEach((it,i)=>{const p=easeOut(e.P(.55+i*.14,.35)), y=by+(54+i*36+22)*k, amt=hAmt(it,v), nm=(it.name||"").trim();
+  if(o.note.length){const p=easeOut(e.P(.45,.35)); g.save(); g.globalAlpha*=p; g.fillStyle="#6f675f"; g.textBaseline="alphabetic"; g.textAlign="left"; g.font=Fn(500,26*k); o.note.forEach((l,j)=>g.fillText(l,pad,by+(68+j*34)*k)); g.restore()} // kalemlerin üstündeki serbest yazı
+  o.items.forEach((it,i)=>{const p=easeOut(e.P(.55+i*.14,.35)), y=by+o.noteH+(54+i*36+22)*k, amt=hAmt(it,v), nm=(it.name||"").trim();
     g.save(); g.globalAlpha*=p; g.translate((1-p)*18*k,0); g.fillStyle="#232323"; g.textBaseline="alphabetic"; g.font=Fn(500,29*k);
     g.textAlign="right"; g.fillText(amt,w-pad,y); const aw=g.measureText(amt).width; g.textAlign="left"; g.fillText(nm&&amt?nm+":":nm,pad,y,Math.max(60*k,w-pad*2-aw-24*k)); g.restore()});
   if(!o.hasTotal)return;
   const tp=e.P(.55+o.items.length*.14,.8), ty=by+o.bodyH+12*k; let total=(v.total||"").trim();
-  if(!total){const f=easeOut(e.R(.55+o.items.length*.14,.8)), sum=key=>o.items.reduce((a,it)=>a+(hNum(it[key])||0),0), any=key=>o.items.some(it=>hNum(it[key])!=null);
+  if(!total){const f=easeOut(e.R(.55+o.items.length*.14,.8)), sum=key=>o.items.reduce((a,it)=>a+(hNum(it[key])||0)*hQty(it),0), any=key=>o.items.some(it=>hNum(it[key])!=null);
     total=hAmt({a:any("a")?sum("a"):"",b:any("b")?sum("b"):""},v,f)}
-  g.save(); g.globalAlpha*=cl(tp*4); g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=26*k; g.shadowOffsetY=8*k; g.fillStyle="#fff"; g.fillRect(0,ty,w,65*k); g.shadowColor="transparent";
+  g.save(); if(e.bg==="alpha")g.globalAlpha*=cl(tp*4); else{const r=easeOut(cl(tp*3)); g.beginPath(); g.rect(-40*k,ty-40*k,w+80*k,(65+80)*k*r); g.clip()} // yeşil ekranda toplam kutusu yarı saydam olmadan yukarıdan aşağı açılır
+  g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=26*k; g.shadowOffsetY=8*k; g.fillStyle="#fff"; g.fillRect(0,ty,w,65*k); g.shadowColor="transparent";
   g.fillStyle="#111"; g.textBaseline="middle"; g.font=Fn(700,29*k); g.textAlign="left"; g.fillText((v.totalLabel||"TOPLAM")+":",pad,ty+34*k); g.textAlign="right"; g.fillText(total,w-pad,ty+34*k); g.restore();
 }
 function hesapForm(box,tp){
@@ -1438,10 +1443,13 @@ function hesapForm(box,tp){
   box.appendChild(text("title","Başlık")[0]);
   const cr=mk("div",{className:"row"}), c1=text("cur","Para birimi"), c2=text("cur2","İkinci para birimi (varsa)","örn. Euro");
   c2[1].onchange=rebuild; cr.append(c1[0],c2[0]); box.appendChild(cr);
+  { const lab=mk("label",{textContent:"Kalemlerin üstündeki yazı (boş bırakılabilir)"}), el=mk("textarea",{id:"f_ekstre_note",rows:2,value:v.note||"",placeholder:"örn. 2 kişi akşam yemeği, servis dahil"}); el.oninput=()=>{v.note=el.value;save()}; lab.appendChild(el); box.appendChild(lab) }
+  box.appendChild(mk("p",{className:"small",textContent:"Adet kutusuna 2 yazarsan kalem \"2 x 3,00 Euro\" olarak görünür ve toplama 2 kez eklenir. Boş bırakırsan 1 sayılır."}));
   box.appendChild(mk("p",{className:"small",textContent:v.cur2?`Her kalemde iki tutar girilir ve "15 ${v.cur||"USD"} / 13 ${v.cur2}" biçiminde yazılır.`:"Kalem başka para birimindeyse ikinci para birimini yaz; her kaleme ikinci bir tutar kutusu açılır."}));
   v.items.forEach((it,i)=>{
     const row=mk("div",{className:"itemrow"}), nm=mk("input",{type:"text",id:`f_ekstre_${i}_name`,value:it.name||"",placeholder:"Kalem adı"}); nm.setAttribute("aria-label","Kalem "+(i+1)+" adı"); nm.oninput=()=>{it.name=nm.value;save()};
-    const a=mk("input",{type:"text",id:`f_ekstre_${i}_a`,value:it.a||"",placeholder:v.cur||"Euro",inputMode:"decimal"}); a.setAttribute("aria-label","Kalem "+(i+1)+" tutarı, "+(v.cur||"Euro")); a.oninput=()=>{it.a=a.value;save()}; row.append(nm,a);
+    const q=mk("input",{type:"text",id:`f_ekstre_${i}_q`,value:it.q||"",placeholder:"Adet",inputMode:"decimal"}); q.className="qty"; q.setAttribute("aria-label","Kalem "+(i+1)+" adedi"); q.oninput=()=>{it.q=q.value;save()};
+    const a=mk("input",{type:"text",id:`f_ekstre_${i}_a`,value:it.a||"",placeholder:v.cur||"Euro",inputMode:"decimal"}); a.setAttribute("aria-label","Kalem "+(i+1)+" tutarı, "+(v.cur||"Euro")); a.oninput=()=>{it.a=a.value;save()}; row.append(nm,q,a);
     if(v.cur2){const b=mk("input",{type:"text",id:`f_ekstre_${i}_b`,value:it.b||"",placeholder:v.cur2,inputMode:"decimal"}); b.setAttribute("aria-label","Kalem "+(i+1)+" tutarı, "+v.cur2); b.oninput=()=>{it.b=b.value;save()}; row.appendChild(b)}
     const del=mk("button",{textContent:"×"}); del.setAttribute("aria-label","Kalem "+(i+1)+" sil"); del.onclick=()=>{v.items.splice(i,1);rebuild()}; row.appendChild(del); box.appendChild(row)});
   const add=mk("button",{textContent:"Kalem ekle"}); add.onclick=()=>{v.items.push({name:"",a:"",b:""});rebuild();const el=$("f_ekstre_"+(v.items.length-1)+"_name");if(el)el.focus()}; box.appendChild(add);
@@ -2440,7 +2448,7 @@ function renderTpl(g,W,H,tp,vals,t,D,o){
   else{g.fillStyle=o.bg==="green"?"#00b140":"#26221f";g.fillRect(0,0,W,H)}
   // giriş ve çıkış süreleri ayarlanabilir: sağ kartlarda açılma süresi uzar ve içerik ona göre gecikir, diğerlerinde bütün giriş aynı oranda yavaşlar
   const card=tp.edge==="right", base=card?.55:.5, inD=Math.max(.1,o.inDur||tp.inDur||base), outD=Math.max(.1,o.outDur||tp.outDur||.35), f=card?1:inD/base, sh=card?inD-base:0;
-  const out=o.exit&&!tp.dur?cl((D-t)/outD):1, R=(d,dur)=>card&&d===0?cl(t/inD):cl((t-(d*f+sh))/((dur||.5)*f)), P=(d,dur)=>R(d,dur)*out, e={t,D,P,R,accent:o.accent,exitOn:o.exit};
+  const out=o.exit&&!tp.dur?cl((D-t)/outD):1, R=(d,dur)=>card&&d===0?cl(t/inD):cl((t-(d*f+sh))/((dur||.5)*f)), P=(d,dur)=>R(d,dur)*out, e={t,D,P,R,accent:o.accent,exitOn:o.exit,bg:o.bg};
   const v={...vals};
   if(tp.full){g.fillStyle=o.accent;g.fillRect(0,0,W,H);tp.full(g,W,H,k,v,e);return}
   if(tp.overlay){tp.overlay(g,W,H,k,v,e);return}
@@ -2456,7 +2464,9 @@ function renderTpl(g,W,H,tp,vals,t,D,o){
     const a2=easeOut(P(0,.7)); g.save(); g.translate(o.center?(W-ww)/2:(a2-1)*(ww+50*k),y); g.scale(s,s); tp.paint(g,k,v,e,w,h); g.restore(); return;
   }
   const a=easeOut(P(0,.5));
-  g.save(); g.globalAlpha=a; g.translate(x,y+(1-a)*50*k); g.scale(s,s); tp.paint(g,k,v,e,w,h); g.restore();
+  if(o.bg==="alpha"){g.save(); g.globalAlpha=a; g.translate(x,y+(1-a)*50*k); g.scale(s,s); tp.paint(g,k,v,e,w,h); g.restore(); return} // saydam çıktıda yumuşak belirme
+  // yeşil ekran ve diğer zeminlerde kart hiç yarı saydam olmaz: bir pencerenin içinden aşağıdan yukarı kayarak çıkar, renkleri hep tam kalır
+  const pd=60*k; g.save(); g.beginPath(); g.rect(x-pd,y-pd,ww+pd*2,hh+pd*2); g.clip(); g.translate(x,y+(1-a)*(hh+pd*1.5)); g.scale(s,s); tp.paint(g,k,v,e,w,h); g.restore();
 }
 
 const ST={tpl:null,vals:{},t:null,playing:false,recording:false,img:null};
@@ -2471,7 +2481,7 @@ function openTpl(tp){
   MEDIA.forEach(o=>{if(o.kind==="vid")o.el.pause()});
   $("secs2").closest("label").hidden=!!tp.dur; $("speedRow").hidden=!!tp.dur;
   { // her aracın kendi varsayılan süreleri; aynı tarayıcıda son seçtiğin değerler hatırlanır
-    const pr=store.get("pace:"+tp.id); $("in2").value=pr.i||tp.inDur||(tp.edge==="right"?.55:.5); $("out2").value=pr.o||tp.outDur||.35; if(!tp.dur)$("secs2").value=pr.s||tp.secs||5;
+    const pr=store.get("pace:"+tp.id); $("in2").value=pr.i||tp.inDur||(tp.edge==="right"?.55:.5); $("out2").value=pr.o||tp.outDur||.35; if(!tp.dur)$("secs2").value=pr.s||tp.secs||5; $("exit2").checked=pr.x!==false; $("out2").disabled=!$("exit2").checked; // kaybolma seçimi her araç için ayrı hatırlanır
   }
   if(tp.init){ST.vals=tplHas(tp,saved)?saved:tp.init();(ST.vals.scenes||[]).forEach(sc=>{if(sc.media&&sc.media[0]!=="m"&&!MEDIA.has(sc.media)&&!(sc.media[0]==="p"&&lsGet("svs:img:"+sc.media)))sc.media=null})}
   $("bg2").closest("label").hidden=!!tp.full; $("pos2").closest("label").hidden=!!(tp.full||tp.overlay); $("bgFileBox").hidden=!!tp.full||$("bg2").value!=="image";
@@ -2590,7 +2600,7 @@ $("rec2").onclick=()=>{
   ST.recording=true; $("rec2").disabled=true; status2("Kaydediliyor… sekmeyi açık tut."); ST.t=0; sdraw(); rec.start();
   setTimeout(()=>play2(()=>setTimeout(()=>rec.stop(),300)),150);
 };
-for(const id of ["in2","out2","secs2"])$(id).addEventListener("input",()=>{if(ST.tpl&&!ST.tpl.dur)store.set("pace:"+ST.tpl.id,{i:+$("in2").value||0,o:+$("out2").value||0,s:+$("secs2").value||0})});
+for(const id of ["in2","out2","secs2","exit2"])$(id).addEventListener("input",()=>{if(!ST.tpl)return; const pr=store.get("pace:"+ST.tpl.id); store.set("pace:"+ST.tpl.id,ST.tpl.dur?Object.assign(pr,{x:$("exit2").checked}):{i:+$("in2").value||0,o:+$("out2").value||0,s:+$("secs2").value||0,x:$("exit2").checked}); $("out2").disabled=!$("exit2").checked});
 const alphaOn=()=>$("bg2").value==="alpha"&&ST.tpl&&!ST.tpl.full;
 { // yerleşim: 3×3 düğme ızgarası gizli seçimi sürer
   const grid=$("posGrid"), opts=[...$("pos2").options];
@@ -2653,7 +2663,7 @@ function recDraw(){
 $("recSave").onclick=()=>{
   const tp=ST.tpl; if(!tp)return; const list=recList(tp.id), v=recCur(); let nm=$("recName").value.trim();
   if(!nm){const f=tp.fields.find(f=>(!f.t||f.t==="area")&&String(v[f.k]||"").trim()); nm=f?String(v[f.k]).replace(/[*\n]+/g," ").trim().slice(0,24):"Kayıt "+(list.length+1)} // ad yazılmadıysa ilk yazı alanından türetilir
-  const rec={n:nm,v:JSON.parse(JSON.stringify(v)),p:tp.dur?null:{i:+$("in2").value||0,o:+$("out2").value||0,s:+$("secs2").value||0}}, at=list.findIndex(r=>r.n===nm); if(at>=0)list[at]=rec; else list.push(rec);
+  const rec={n:nm,v:JSON.parse(JSON.stringify(v)),p:tp.dur?{x:$("exit2").checked}:{i:+$("in2").value||0,o:+$("out2").value||0,s:+$("secs2").value||0,x:$("exit2").checked}}, at=list.findIndex(r=>r.n===nm); if(at>=0)list[at]=rec; else list.push(rec);
   if(recPut(tp.id,list)){$("recName").value=nm; recDraw(); status2(at>=0?`"${nm}" güncellendi.`:`"${nm}" kaydedildi.`)} else status2("Kaydedilemedi: tarayıcının saklama alanı dolu. Kullanmadığın kayıtları sil.");
 };
 $("fmt2").onchange=e=>{const [w,h]=e.target.value.split("x").map(Number);cv2.width=w;cv2.height=h;sdraw()};
