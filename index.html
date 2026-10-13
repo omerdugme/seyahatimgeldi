@@ -1,5 +1,5 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=satoshi@1&display=swap"><style>body{margin:0}[hidden]{display:none!important}</style></head><body><title>Seyahat Video Stüdyosu</title>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Figtree:wght@400;500;600&family=Caveat:wght@700&family=Caveat+Brush&family=Dancing+Script:wght@700&family=Kalam:wght@700&family=Montserrat:wght@500;700;900&family=Bebas+Neue&family=Anton&family=Archivo+Black&family=Playfair+Display:wght@700;900&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800;900&family=Figtree:wght@400;500;600&family=Caveat:wght@700&family=Caveat+Brush&family=Dancing+Script:wght@700&family=Kalam:wght@700&family=Courier+Prime:wght@400;700&family=Special+Elite&family=Montserrat:wght@500;700;900&family=Bebas+Neue&family=Anton&family=Archivo+Black&family=Playfair+Display:wght@700;900&display=swap">
 <style>
 /* Layout: sahne solda (yapışkan), ayarlar sağda tek kolon; dar ekranda alt alta. */
 :root{
@@ -2072,6 +2072,33 @@ function sosyalPaint(g,k0,v,e,w,h){
   if(pc<=0){g.save(); g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=24*k; g.shadowOffsetY=7*k; rr(g,0,0,minW,h,h/2); g.fillStyle=fill; g.globalAlpha*=cl(e.P(0,.3)); g.fill(); g.restore()}
   o.plats.forEach((pf,i)=>{const pl=easeOutBack(cl(e.P(i*.12,.45))); if(pl<=0)return; const cx=lx+i*(o.S+o.gap)+o.S/2; g.save(); g.translate(cx,ly+o.S/2); g.scale(pl,pl); socialLogo(g,pf,-o.S/2,-o.S/2,o.S,brand==="instagram"&&pf==="instagram"); g.restore()}); // logolar sırayla zıplar
 }
+/* --- daktilo başlık: yazı harf harf, daktilo gibi yazılır; imleç yanıp söner, istenirse sonda geri silinir --- */
+const DK_FONTS={courier:['"Courier Prime","Courier New",monospace',700],elite:['"Special Elite","Courier Prime","Courier New",monospace',400],satoshi:[FONT,800]};
+const dkFont=(v,px)=>{const f=DK_FONTS[v.font||"courier"]||DK_FONTS.courier; return `${f[1]} ${px}px ${f[0]}`};
+if(document.fonts&&document.fonts.load)["700 40px \"Courier Prime\"","400 40px \"Special Elite\""].forEach(f=>document.fonts.load(f).then(()=>{try{sdraw();thumbs()}catch(e){}},()=>{}));
+function daktiloGeo(g,k,v){
+  const fs=72*k*(v.scale==null?100:+v.scale)/100, boxed=(v.box||"none")!=="none", lh=fs*1.3, padX=boxed?fs*.6:fs*.2, padY=boxed?fs*.45:fs*.15;
+  g.font=dkFont(v,fs); const lines=hlLines(g,v.text,1500*k), cw=g.measureText("M").width; let n=0; lines.forEach(L=>{L.start=n; L.words.forEach(w=>{w.start=n; n+=[...w.t].length+1})}); // her harfin sırası: kelimeler arası boşluk da bir vuruş sayılır
+  return {fs,lh,lines,padX,padY,boxed,cw,n,w:Math.max(fs,...lines.map(L=>L.w))+padX*2+cw*.9,h:Math.max(1,lines.length)*lh+padY*2};
+}
+function daktiloPaint(g,k,v,e,w,h){
+  const o=daktiloGeo(g,k,v), fs=o.fs, bx=v.box||"none", tc=String(v.tcolor||"#ffffff").toLowerCase(), fg=bx==="white"&&tc==="#ffffff"?"#1d1a17":tc, hc=String(v.hcolor||"#e54c01").toLowerCase(), hl=bx==="accent"&&hc==="#e54c01"?"#1d1a17":hc, center=(v.align||"sol")==="orta", cps=Math.max(2,+v.cps||14);
+  // harfler sabit hızda değil: her vuruş biraz farklı sürer, noktalama ve satır sonlarında kısa bir duraklama olur
+  const times=[]; let acc=0; const flat=[]; o.lines.forEach(L=>L.words.forEach(wd=>{[...wd.t].forEach(c=>flat.push(c)); flat.push(" ")}));
+  flat.forEach((c,i)=>{const r=Math.abs(Math.sin(i*12.9898)*43758.5453)%1; acc+=(1/cps)*(.6+r*.8)*(/[.,!?:;]/.test(flat[i-1]||"")?3:1); times.push(acc)});
+  const t0=.35, typed=e.t-t0; let shown=0; while(shown<times.length&&times[shown]<=typed)shown++;
+  if(v.erase){const eraseAt=e.D-(e.exitOn?Math.max(.35,0):0)-Math.min(1.6,o.n/(cps*2.4))-.15, er=Math.max(0,e.t-eraseAt)*cps*2.4; shown=Math.max(0,Math.min(shown,Math.floor(o.n-er)))} // sonda hızla geri silinir
+  if(o.boxed){g.save(); g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=26*k; g.shadowOffsetY=8*k; g.fillStyle=bx==="white"?"#fff":bx==="accent"?e.accent:"rgba(20,18,16,.88)"; g.fillRect(0,0,w,h); g.restore()}
+  g.save(); if(!o.boxed){g.shadowColor="rgba(0,0,0,.6)"; g.shadowBlur=fs*.14; g.shadowOffsetY=fs*.04}
+  g.font=dkFont(v,fs); g.textBaseline="alphabetic"; g.textAlign="left"; let cx=null, cy=null;
+  o.lines.forEach((L,li)=>{const x0=center?(w-L.w)/2:o.padX, base=o.padY+li*o.lh+fs*.98;
+    if(cx===null||L.start<=shown){cx=x0; cy=base}
+    L.words.forEach(wd=>{const vis=Math.max(0,Math.min([...wd.t].length,shown-wd.start)); if(vis<=0)return; const part=[...wd.t].slice(0,vis).join("");
+      g.fillStyle=wd.hl?hl:fg; g.fillText(part,x0+wd.x,base); if(shown>=wd.start){cx=x0+wd.x+g.measureText(part).width+(vis===[...wd.t].length&&shown>wd.start+vis?g.measureText(" ").width:0); cy=base}})});
+  const cur=v.cursor||"block", typing=shown>0&&shown<o.n&&typed<times[o.n-1], blink=typing||Math.floor(e.t*1.9)%2===0;
+  if(cur!=="none"&&blink&&e.P(0,.2)>0&&cx!==null){g.fillStyle=e.accent; g.shadowColor="transparent"; if(cur==="block")g.fillRect(cx+fs*.04,cy-fs*.78,o.cw*.62,fs*.92); else g.fillRect(cx+fs*.05,cy-fs*.82,Math.max(3*k,fs*.07),fs*.98)}
+  g.restore();
+}
 /* --- tam sayfa liste: turuncu zemin, siyah başlık kutusu, sağa uzanan çizgi ve liste --- */
 function listePaint(g,W,H,k,v,e){
   const x0=36*k, top=93*k, bh=86*k, title=v.title||"", mode=v.list||"dash";
@@ -2367,6 +2394,17 @@ const TPL=[
    {k:"style",l:"Renk",t:"select",d:"white",opts:[["white","Beyaz"],["dark","Koyu"],["accent","Turuncu"],["brand","Platformun rengi (Instagram renk geçişi, YouTube kırmızı, TikTok siyah)"]]},
    {k:"scale",l:"Boyut",t:"range",d:100,min:50,max:220,unit:"%"}],
   size:(g,k,v)=>{const o=sosyalGeo(g,k,v);return [o.w,o.h]},paint:sosyalPaint},
+ {id:"daktilo",name:"Daktilo Başlık",desc:"Yazı daktilo gibi harf harf yazılır; imleç yanıp söner, istersen sonda geri silinir.",pos:"orta",secs:6,
+  fields:[{k:"text",l:"Yazı (turuncu olacak sözcükleri *yıldız* arasına al; satırı Enter ile böl)",t:"area",rows:3,d:"Split'te ilk gün:\n*Diocletianus Sarayı*"},
+   {k:"tcolor",l:"Yazı rengi",t:"color",d:"#ffffff"},{k:"hcolor",l:"Yıldızlı sözcüklerin rengi",t:"color",d:"#e54c01"},
+   {k:"font",l:"Yazı tipi",t:"select",d:"courier",opts:[["courier","Daktilo (Courier Prime)"],["elite","Eski daktilo (Special Elite)"],["satoshi","Satoshi"]]},
+   {k:"cps",l:"Yazma hızı (harf/saniye)",t:"range",d:14,min:4,max:40,unit:""},
+   {k:"cursor",l:"İmleç",t:"select",d:"block",opts:[["block","Blok"],["line","İnce çizgi"],["none","Yok"]]},
+   {k:"erase",l:"Sonda geri silinsin",t:"check",d:false},
+   {k:"box",l:"Zemin",t:"select",d:"none",opts:[["none","Yok (yalnızca yazı)"],["dark","Koyu kutu"],["white","Beyaz kutu"],["accent","Turuncu kutu"]]},
+   {k:"align",l:"Hizalama",t:"seg",d:"sol",opts:[["sol","Sola dayalı"],["orta","Ortalı"]]},
+   {k:"scale",l:"Boyut",t:"range",d:100,min:40,max:200,unit:"%"}],
+  size:(g,k,v)=>{const o=daktiloGeo(g,k,v);return [o.w,o.h]},paint:daktiloPaint},
  {id:"liste",name:"Tam Sayfa Liste",desc:"Turuncu tam ekranda siyah başlık kutusu ve altında liste.",pos:"orta",full:listePaint,
   fields:[{k:"title",l:"Başlık",d:"AMSTERDAM'A YAKIN KÖYLER"},{k:"body",l:"Liste (her satır bir madde)",t:"area",rows:6,d:"Zaanse Schans\nEdam\nVolendam\nMarken"},
    {k:"list",l:"Liste biçimi",t:"select",d:"dash",opts:[["dash","Tireli (-)"],["num","Numaralı"],["bullet","Madde işaretli (•)"],["plain","Düz"]]}]},
@@ -2626,7 +2664,7 @@ const tools=$("tools"), thumbCv={}, off=document.createElement("canvas"); off.wi
 const ALLT=[{id:"ulasim",name:"Ulaşım",desc:"İki nokta arasında animasyonlu rota ve ulaşım bandı."},...TPL];
 // Ana sayfa: her kategori bir raf. Kapalıyken tek sıra görünür, ok ile açılınca bütün araçlar ızgara halinde dizilir.
 const SHELVES=[["Section","Videonun hangi bölümünde olduğumuzu gösterir.",["sinema","bolum","sayac","kayma","kolaj"]],
- ["Title","Ekrandaki kişiyi, yeri ya da konuyu tanımlar.",["baslik","isim","konum","etiket","ok","balon","vurgu","alinti"]],
+ ["Title","Ekrandaki kişiyi, yeri ya da konuyu tanımlar.",["baslik","daktilo","isim","konum","etiket","ok","balon","vurgu","alinti"]],
  ["Box","İzleyiciye ek bilgi, fiyat ya da tavsiye sunar.",["bilgi","ipucu","fiyat","rozet","ekstre","kiyas","bilet","liste","tur","konaklama","otel"]],
  ["Map","Konumları ve yolculuk rotalarını görselleştirir.",["ulasim","pinler","bolge","plan"]],
  ["Branding","Kanal kimliğini ve izleyici etkileşimini destekler.",["sosyal","youtube","cagri","baglanti","sponsor","instagram","bitis","kapak"]]];
