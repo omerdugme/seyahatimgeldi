@@ -2119,21 +2119,22 @@ function daktiloPaint(g,k,v,e,w,h){
 /* --- küçük qr: köşede menü, otobüs saatleri gibi bir bağlantıya yönlendiren küçük kart; qr'ın üstünden tarama çizgisi geçer --- */
 const QRK={menu:["MENÜ","Menüyü görmek için okutun"],sefer:["SEFER SAATLERİ","Güncel saatler için okutun"],rezerv:["REZERVASYON","Yer ayırtmak için okutun"],bilet:["BİLET","Bileti buradan alabilirsiniz"],harita:["KONUM","Haritada açmak için okutun"],diger:["",""]};
 function qrkGeo(g,k,v){
-  k*=(v.scale==null?100:+v.scale)/100; const d=QRK[v.kind||"menu"]||QRK.diger, label=((v.label||"").trim()||d[0]), text=((v.text||"").trim()||d[1]), qs=164*k, pad=20*k, ls=22*k, ts=27*k, gap=22*k;
-  g.font=Fn(500,ts); const tl=text?kWrap(g,text,300*k):[], tw=Math.max(0,...tl.map(l=>g.measureText(l).width)); g.font=Fn(800,ls); const lw=label?spacedW(g,label,ls*.14):0;
-  const tWidth=Math.max(tw,lw); return {k,label,tl,qs,pad,ls,ts,gap,tWidth,w:pad+qs+(tWidth?gap+tWidth+pad*1.2:pad),h:qs+pad*2};
+  const sc=(v.scale==null?100:+v.scale)/100, colMax=Math.max(160*k,boxW(v,k)-(164+20*3+22)*k)/sc; k*=sc; // yazı sütunu kutu genişliği ayarına göre; uzun yazı ve başlık alt satıra kayar
+  const d=QRK[v.kind||"menu"]||QRK.diger, label=((v.label||"").trim()||d[0]), text=((v.text||"").trim()||d[1]), qs=164*k, pad=20*k, ls=(v.lsize==null?30:+v.lsize)*k, ts=26*k, gap=22*k, col=colMax*sc;
+  g.font=Fn(800,ls); const ll=label?label.split("\n").map(x=>x.trim()).filter(Boolean).flatMap(x=>kWrap(g,x,col)):[], lw=Math.max(0,...ll.map(l=>g.measureText(l).width)); g.font=Fn(500,ts); const tl=text?text.split("\n").map(x=>x.trim()).filter(Boolean).flatMap(x=>kWrap(g,x,col)):[], tw=Math.max(0,...tl.map(l=>g.measureText(l).width));
+  const tWidth=Math.max(tw,lw), th=ll.length*ls*1.18+(ll.length&&tl.length?ls*.35:0)+tl.length*ts*1.3; return {k,ll,tl,qs,pad,ls,ts,gap,tWidth,th,w:pad+qs+(tWidth?gap+tWidth+pad*1.3:pad),h:Math.max(qs,th)+pad*2};
 }
 function qrkPaint(g,k0,v,e,w,h){
   const o=qrkGeo(g,k0,v), k=o.k, dark=v.style==="dark", ink=dark?"#fff":"#1d1a17";
   g.save(); g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=24*k; g.shadowOffsetY=7*k; rr(g,0,0,w,h,18*k); g.fillStyle=dark?"#141210":"#fff"; g.fill(); g.restore();
-  const x0=o.pad, y0=o.pad, q=qrFor((v.url||"").trim(),"M");
+  const x0=o.pad, y0=(h-o.qs)/2, q=qrFor((v.url||"").trim(),"M");
   if(dark){rr(g,x0-6*k,y0-6*k,o.qs+12*k,o.qs+12*k,10*k); g.fillStyle="#fff"; g.fill()} // koyu kartta qr beyaz zemin üstünde kalır ki okunsun
   if(q){const m=q.getModuleCount(), c=o.qs/m; g.fillStyle="#000"; for(let r=0;r<m;r++)for(let cc=0;cc<m;cc++)if(q.isDark(r,cc))g.fillRect(x0+cc*c-.25,y0+r*c-.25,c+.5,c+.5)}
   else{g.fillStyle="#8a837c"; g.textAlign="center"; g.textBaseline="middle"; g.font=Fn(500,18*k); g.fillText("bağlantı gir",x0+o.qs/2,y0+o.qs/2)}
   const sp=cl((e.t-.55)/.9); if(sp>0&&sp<1){const yy=y0+o.qs*sp; g.save(); g.fillStyle=e.accent; g.globalAlpha=.9; g.fillRect(x0-4*k,yy-2*k,o.qs+8*k,4*k); g.restore()} // tarama çizgisi bir kez yukarıdan aşağı geçer
-  if(o.tWidth){const tx=x0+o.qs+o.gap, th=(o.label?o.ls*1.6:0)+o.tl.length*o.ts*1.25, ty=(h-th)/2; g.textAlign="left"; g.textBaseline="alphabetic";
-    if(o.label){g.font=Fn(800,o.ls); g.fillStyle=e.accent; const lw=spacedW(g,o.label,o.ls*.14); g.textAlign="center"; spaced(g,o.label,tx+lw/2,ty+o.ls*.95,o.ls*.14); g.textAlign="left"}
-    g.font=Fn(500,o.ts); g.fillStyle=ink; o.tl.forEach((l,i)=>g.fillText(l,tx,ty+(o.label?o.ls*1.6:0)+o.ts*(1+i*1.25)))}
+  if(o.tWidth){const tx=x0+o.qs+o.gap; let y=(h-o.th)/2; g.textAlign="left"; g.textBaseline="alphabetic";
+    g.font=Fn(800,o.ls); g.fillStyle=e.accent; o.ll.forEach(l=>{g.fillText(l,tx,y+o.ls*.92); y+=o.ls*1.18}); if(o.ll.length&&o.tl.length)y+=o.ls*.35;
+    g.font=Fn(500,o.ts); g.fillStyle=ink; o.tl.forEach(l=>{g.fillText(l,tx,y+o.ts*.95); y+=o.ts*1.3})}
 }
 /* --- tam sayfa liste: turuncu zemin, siyah başlık kutusu, sağa uzanan çizgi ve liste --- */
 function listePaint(g,W,H,k,v,e){
@@ -2444,9 +2445,10 @@ const TPL=[
  {id:"qrk",name:"Küçük QR",desc:"Köşede duran küçük QR kartı: menü, sefer saatleri, rezervasyon ya da bilet bağlantısına yönlendirir.",pos:"alt-sag",secs:6,inDur:.5,outDur:.45,
   fields:[{k:"kind",l:"Ne için",t:"select",d:"menu",opts:[["menu","Restoran menüsü"],["sefer","Otobüs / shuttle sefer saatleri"],["rezerv","Rezervasyon"],["bilet","Bilet"],["harita","Konum / harita"],["diger","Diğer (yazıları kendin yaz)"]]},
    {k:"url",l:"QR bağlantısı",d:"https://www.seyahatimgeldi.com"},
-   {k:"label",l:"Üst etiket (boş bırakırsan seçtiğin türe göre yazılır)",d:""},{k:"text",l:"Açıklama (boş bırakırsan türe göre yazılır)",d:""},
+   {k:"label",l:"Başlık (iki satır olabilir: Enter ile böl ya da sığmazsa kendiliğinden kayar; boşsa türe göre yazılır)",t:"area",rows:2,d:""},{k:"text",l:"Açıklama (boşsa türe göre yazılır)",t:"area",rows:3,d:""},
+   {k:"lsize",l:"Başlık boyutu",t:"range",d:30,min:18,max:56,unit:" px"},
    {k:"style",l:"Renk",t:"select",d:"white",opts:[["white","Beyaz"],["dark","Koyu"]]},
-   {k:"scale",l:"Boyut",t:"range",d:100,min:50,max:200,unit:"%"}],
+   {k:"scale",l:"Boyut",t:"range",d:100,min:50,max:200,unit:"%"},BOXF],
   size:(g,k,v)=>{const o=qrkGeo(g,k,v);return [o.w,o.h]},paint:qrkPaint},
  {id:"liste",name:"Tam Sayfa Liste",desc:"Turuncu tam ekranda siyah başlık kutusu ve altında liste.",pos:"orta",full:listePaint,
   fields:[{k:"title",l:"Başlık",d:"AMSTERDAM'A YAKIN KÖYLER"},{k:"body",l:"Liste (her satır bir madde)",t:"area",rows:6,d:"Zaanse Schans\nEdam\nVolendam\nMarken"},
