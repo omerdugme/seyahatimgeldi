@@ -1602,21 +1602,22 @@ function vurguGeo(g,k,v){
     const push=()=>{if(cur.length){lines.push({words:cur,w:x-sp});cur=[];x=0}};
     words.forEach(w=>{w.w=g.measureText(w.t).width; if(cur.length&&x+w.w>maxW)push(); w.x=x; w.i=n++; cur.push(w); x+=w.w+sp}); push()});
   // aynı satırda yan yana duran vurgulu sözcükler tek bir şerit olur
-  lines.forEach(L=>{L.runs=[]; let r=null; L.words.forEach(w=>{if(w.hl){if(r)r.b=w; else L.runs.push(r={a:w,b:w})} else r=null})});
+  lines.forEach(L=>{L.runs=[]; L.nruns=[]; let r=null, q=null; L.words.forEach(w=>{if(w.hl){q=null; if(r)r.b=w; else L.runs.push(r={a:w,b:w})} else {r=null; if(q)q.b=w; else L.nruns.push(q={a:w,b:w})}})}); // vurgusuz sözcükler de zemin isterse aynı şekilde birleşir
   const w=Math.max(10*k,...lines.map(L=>L.w))+padX*2;
   return {fs,lh,lines,padX,padY,boxed,w,h:Math.max(1,lines.length)*lh+padY*2,n};
 }
 function vurguPaint(g,k,v,e,w,h){
-  const o=vurguGeo(g,k,v), fs=o.fs, st=v.style||"marker", bx=v.box||"none", fg=bx==="white"?"#232323":"#fff", center=(v.align||"orta")==="orta", wd=.07, ap=i=>easeOut(e.P(.15+i*wd,.4));
+  const o=vurguGeo(g,k,v), fs=o.fs, st=v.style||"marker", bx=v.box||"none", nc=(v.ncolor||"").toLowerCase(), fg=nc&&!(bx==="white"&&nc==="#ffffff")?nc:(bx==="white"?"#232323":"#fff"), nbg=!!v.nbg, center=(v.align||"orta")==="orta", wd=.07, ap=i=>easeOut(e.P(.15+i*wd,.4));
   if(o.boxed){g.save(); g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=26*k; g.shadowOffsetY=8*k; g.fillStyle=bx==="white"?"#fff":"rgba(20,18,16,.86)"; g.fillRect(0,0,w,h); g.restore()}
   g.textBaseline="alphabetic"; g.textAlign="left"; g.font=Fn(800,fs);
   o.lines.forEach((L,li)=>{const x0=center?(w-L.w)/2:o.padX, base=o.padY+li*o.lh+fs*.98;
+    if(nbg)L.nruns.forEach(r=>{const p=easeIO(e.P(.15+r.a.i*wd,.5)), xa=x0+r.a.x, xb=x0+r.b.x+r.b.w; if(p<=0)return; g.fillStyle=v.nbgcolor||"#232323"; g.fillRect(xa-fs*.14,base-fs*.9,(xb-xa+fs*.28)*p,fs*1.16)});
     L.runs.forEach(r=>{const p=easeIO(e.P(.15+r.b.i*wd+.3,.5)), xa=x0+r.a.x, xb=x0+r.b.x+r.b.w; if(p<=0)return; g.fillStyle=e.accent;
       if(st==="marker")g.fillRect(xa-fs*.14,base-fs*.9,(xb-xa+fs*.28)*p,fs*1.16);
       else if(st==="underline")g.fillRect(xa,base+fs*.12,(xb-xa)*p,fs*.1)});
     L.words.forEach(wo=>{const p=ap(wo.i); if(p<=0)return; g.save(); g.globalAlpha*=p;
       const lit=wo.hl&&st==="color"?easeIO(e.P(.15+wo.i*wd+.3,.4)):0, onBar=wo.hl&&st==="marker";
-      if(!o.boxed&&!onBar){g.shadowColor="rgba(0,0,0,.55)"; g.shadowBlur=fs*.16; g.shadowOffsetY=fs*.04}
+      if(!o.boxed&&!onBar&&!(nbg&&!wo.hl)){g.shadowColor="rgba(0,0,0,.55)"; g.shadowBlur=fs*.16; g.shadowOffsetY=fs*.04}
       const X=x0+wo.x, Y=base+(1-p)*fs*.3; g.fillStyle=onBar?"#fff":fg; g.fillText(wo.t,X,Y);
       if(lit>0){g.globalAlpha*=lit; g.shadowColor="transparent"; g.fillStyle=e.accent; g.fillText(wo.t,X,Y)} g.restore()})});
 }
@@ -1952,10 +1953,19 @@ const p9field=(kx,ky,dx,dy,extra)=>({k:"_at",l:"Hızlı konum (ya da önizlemede
   opts:P9.map((id,i)=>[id,["Sol","Orta","Sağ"][i%3]+" "+["üst","orta","alt"][Math.floor(i/3)],[[.06+(i%3)*.31,.08+Math.floor(i/3)*.31,.26,.24]]]),
   isOn:(id,v)=>{const [x,y]=p9xy(id);return Math.abs((v[kx]==null?dx:v[kx])-x)<.005&&Math.abs((v[ky]==null?dy:v[ky])-y)<.005},
   apply:(id,v)=>{const [x,y]=p9xy(id), ox=v[kx]==null?dx:v[kx], oy=v[ky]==null?dy:v[ky]; v[kx]=x; v[ky]=y; if(extra)extra(v,x-ox,y-oy)}});
+/* --- burayı öneriyoruz: hap, bant ya da kart biçimi --- */
+function oneriGeo(g,k,v){
+  const st=v.ostyle||"hap", txt=(v.otext||"").trim(), sub=(v.osub||"").trim(), fs=40*k, ss=24*k;
+  g.font=Fn(900,fs); const tw=spacedW(g,txt,fs*.06); g.font=Fn(600,ss); const sw=sub?g.measureText(sub).width:0;
+  if(st==="bant"){const h=sub?120*k:100*k, sq=h; return {st,txt,sub,fs,ss,h,sq,w:sq+30*k+Math.max(tw,sw)+40*k}}
+  if(st==="kart"){const h=sub?132*k:112*k, r=h*.32, st2=10*k; return {st,txt,sub,fs,ss,h,r,st2,w:st2+28*k+r*2+26*k+Math.max(tw,sw)+44*k}}
+  const h=sub?118*k:100*k, r=h*.38; return {st,txt,sub,fs,ss,h,r,w:h*.12+r*2+26*k+Math.max(tw,sw)+40*k};
+}
+const oneriRise=v=>v.type==="oneri"&&v.oanim==="alttan";
 /* --- rozet: hap, damga, yıldız patlaması, köşe şeridi ya da puan; damga gibi basılarak gelir --- */
 function rozetBox(g,k,v){ // rozetin yaklaşık genişliği ve yüksekliği (ölçek ve eğim hariç)
   const type=v.type||"hap";
-  if(type==="oneri"){const fs=40*k, ss=24*k, h=(v.osub||"").trim()?118*k:100*k, r=h*.38; g.font=Fn(900,fs); const tw=spacedW(g,(v.otext||"").trim(),fs*.06); g.font=Fn(600,ss); const sw=g.measureText((v.osub||"").trim()).width; return [h*.12+r*2+26*k+Math.max(tw,sw)+40*k,h]}
+  if(type==="oneri"){const o=oneriGeo(g,k,v); return [o.w,o.h]}
   if(type==="hap"||type==="puan"){const star=type==="puan", main=star?(v.score||"").trim():(v.text||"").trim(); g.font=Fn(900,star?52*k:40*k); const mw=g.measureText(main).width; g.font=Fn(600,26*k); const xw=star&&v.max?g.measureText(" / "+v.max).width:0;
     return [(star?58*k:0)+mw+xw+64*k,(star?96*k:86*k)+(star&&(v.text||"").trim()?60*k:0)]}
   return [256*k,256*k];
@@ -1964,7 +1974,7 @@ const ROZ_ANCH={tl:[0,0],tc:[1,0],tr:[2,0],ml:[0,1],mc:[1,1],mr:[2,1],bl:[0,2],b
 function rozetPos(g,W,H,k,v){
   const an=v.anchor==null?(v.cx!=null?"free":"tr"):v.anchor;
   if(an==="free"||!ROZ_ANCH[an])return [(v.cx==null?.8:v.cx)*W,(v.cy==null?.22:v.cy)*H];
-  const sc=(v.scale==null?100:+v.scale)/100, [bw,bh]=rozetBox(g,k,v), a=(v.rot==null?-8:+v.rot)*Math.PI/180, wr=(Math.abs(bw*Math.cos(a))+Math.abs(bh*Math.sin(a)))*sc, hr=(Math.abs(bw*Math.sin(a))+Math.abs(bh*Math.cos(a)))*sc, m=60*k, [cx,cy]=ROZ_ANCH[an];
+  const sc=(v.scale==null?100:+v.scale)/100, [bw,bh]=rozetBox(g,k,v), a=oneriRise(v)?0:(v.rot==null?-8:+v.rot)*Math.PI/180, wr=(Math.abs(bw*Math.cos(a))+Math.abs(bh*Math.sin(a)))*sc, hr=(Math.abs(bw*Math.sin(a))+Math.abs(bh*Math.cos(a)))*sc, m=60*k, [cx,cy]=ROZ_ANCH[an];
   return [cx===0?m+wr/2:cx===1?W/2:W-m-wr/2, cy===0?m+hr/2:cy===1?H/2:H-m-hr/2];
 }
 function rozetPaint(g,W,H,k,v,e){
@@ -1973,16 +1983,24 @@ function rozetPaint(g,W,H,k,v,e){
   if(type==="serit"){const cor=v.corner||"tr", d=190*k*sc, bw=78*k*sc, L=Math.max(W,H), fs=fitSize(g,t1,800,34*k*sc,d*1.75);
     g.translate(cor[1]==="r"?W:0,cor[0]==="b"?H:0); g.rotate((cor==="tr"||cor==="bl"?1:-1)*Math.PI/4); const yy=(cor[0]==="b"?-1:1)*d;
     g.shadowColor="rgba(0,0,0,.3)"; g.shadowBlur=18*k; g.fillStyle=fill; g.fillRect(-L*pe,yy-bw/2,L*2*pe,bw); g.shadowColor="transparent"; g.globalAlpha=cl(p0*2-.6); g.fillStyle=ink; g.font=Fn(800,fs); spaced(g,t1,0,yy+2*k,fs*.1); g.restore(); return}
-  const [X,Y]=rozetPos(g,W,H,k,v), pop=1+(1-easeOutBack(p0))*.9; g.globalAlpha=cl(p0*2.5); g.translate(X,Y); g.rotate((v.rot==null?-8:+v.rot)*Math.PI/180); g.scale(pop*sc,pop*sc);
+  const [X,Y]=rozetPos(g,W,H,k,v), rise=oneriRise(v);
+  if(rise){const o=oneriGeo(g,k,v), pr=easeOut(e.P(.05,.55)); g.translate(Math.round(X),Math.round(Y)); g.scale(sc,sc); g.beginPath(); g.rect(-o.w/2-40*k,-o.h/2,o.w+80*k,o.h+40*k); g.clip(); g.translate(0,Math.round((1-pr)*(o.h+30*k)))} // konum gibi alttan yukarı, saydamlık yok
+  else{const pop=1+(1-easeOutBack(p0))*.9; g.globalAlpha=cl(p0*2.5); g.translate(X,Y); g.rotate((v.rot==null?-8:+v.rot)*Math.PI/180); g.scale(pop*sc,pop*sc)}
   g.shadowColor="rgba(0,0,0,.32)"; g.shadowBlur=20*k; g.shadowOffsetY=6*k; g.fillStyle=fill;
   if(type==="oneri"){ // "burayı öneriyoruz": solda yuvarlak içinde başparmak, yanında yazı; başparmak basıldıktan sonra zıplar
-    const txt=(v.otext||"").trim(), sub=(v.osub||"").trim(), fs=40*k, ss=24*k, h=sub?118*k:100*k, r=h*.38; g.font=Fn(900,fs); const tw=spacedW(g,txt,fs*.06); g.font=Fn(600,ss); const sw=sub?g.measureText(sub).width:0;
-    const w=h*.12+r*2+26*k+Math.max(tw,sw)+40*k; rr(g,-w/2,-h/2,w,h,h/2); g.fill(); g.shadowColor="transparent";
-    const cx=-w/2+h*.12+r, q=cl((e.t-.45)/.6), bump=q>0&&q<1?Math.sin(q*Math.PI)*.35:0, rot=q>0&&q<1?-.45*Math.sin(q*Math.PI*2)*(1-q):0;
+    const o=oneriGeo(g,k,v), txt=o.txt, sub=o.sub, fs=o.fs, ss=o.ss, h=o.h, w=o.w, tq=rise?.6:.45, q=cl((e.t-tq)/.6), bump=q>0&&q<1?Math.sin(q*Math.PI)*.35:0, rot=q>0&&q<1?-.45*Math.sin(q*Math.PI*2)*(1-q):0;
+    if(o.st==="bant"||o.st==="kart"){const kart=o.st==="kart", ka=c==="white"?e.accent:fill, bg=kart?"#fff":fill, icBg=kart?ka:(c==="white"?e.accent:"#fff"), icFg=kart?"#fff":(c==="white"?"#fff":fill), tc=kart?"#232323":ink, sc2=kart?fill:ink;
+      if(kart)g.fillStyle="#fff"; rr(g,-w/2,-h/2,w,h,kart?14*k:6*k); g.fill(); g.shadowColor="transparent"; if(kart){g.fillStyle=bg; rr(g,-w/2,-h/2,w,h,14*k); g.fill(); g.save(); rr(g,-w/2,-h/2,w,h,14*k); g.clip(); g.fillStyle=ka; g.fillRect(-w/2,-h/2,o.st2,h); g.restore()}
+      let cx, tx; if(kart){cx=-w/2+o.st2+28*k+o.r; g.beginPath(); g.arc(cx,0,o.r,0,7); g.fillStyle=icBg; g.fill(); cgIcon(g,"like",cx,-1*k,o.r*1.2*(1+bump),icFg,rot); tx=cx+o.r+26*k}
+      else{const sq=o.sq; g.fillStyle=icBg; g.fillRect(-w/2,-h/2,sq,h); cx=-w/2+sq/2; cgIcon(g,"like",cx,-1*k,sq*.46*(1+bump),icFg,rot); tx=-w/2+sq+30*k}
+      g.fillStyle=tc; g.textAlign="left"; g.font=Fn(900,fs); const lw=spacedW(g,txt,fs*.06); g.textAlign="center"; spaced(g,txt,tx+lw/2,sub?-12*k:3*k,fs*.06);
+      if(sub){g.textAlign="left"; g.font=Fn(600,ss); g.fillStyle=kart?"#55504a":sc2; g.globalAlpha*=kart?1:.9; g.fillText(sub,tx,28*k)}}
+    else{const r=o.r; rr(g,-w/2,-h/2,w,h,h/2); g.fill(); g.shadowColor="transparent";
+    const cx=-w/2+h*.12+r;
     g.beginPath(); g.arc(cx,0,r,0,7); g.fillStyle=c==="white"?e.accent:"#fff"; g.fill(); cgIcon(g,"like",cx,-1*k,r*1.15*(1+bump),c==="white"?"#fff":fill,rot);
     if(q>0&&q<1){g.save(); g.strokeStyle=c==="white"?e.accent:"#fff"; g.lineWidth=3*k; g.globalAlpha*=1-q; for(let a=0;a<8;a++){const an=a*Math.PI/4, r1=r*(1.12+q*.45), r2=r*(1.3+q*.6); g.beginPath(); g.moveTo(cx+Math.cos(an)*r1,Math.sin(an)*r1); g.lineTo(cx+Math.cos(an)*r2,Math.sin(an)*r2); g.stroke()} g.restore()}
     const tx=cx+r+26*k; g.fillStyle=ink; g.textAlign="left"; g.font=Fn(900,fs); const lw=spacedW(g,txt,fs*.06); g.textAlign="center"; spaced(g,txt,tx+lw/2,sub?-12*k:3*k,fs*.06);
-    if(sub){g.textAlign="left"; g.font=Fn(600,ss); g.globalAlpha*=.88; g.fillText(sub,tx,26*k)}}
+    if(sub){g.textAlign="left"; g.font=Fn(600,ss); g.globalAlpha*=.88; g.fillText(sub,tx,26*k)}}}
   else if(type==="hap"||type==="puan"){const fs=40*k, star=type==="puan", score=(v.score||"").trim(), main=star?score:t1; g.font=Fn(900,star?52*k:fs); const mw=g.measureText(main).width; g.font=Fn(600,26*k); const xt=star?(v.max?" / "+v.max:""):""; const xw=xt?g.measureText(xt).width:0, iw=star?58*k:0, w=iw+mw+xw+64*k, h=star?96*k:86*k;
     rr(g,-w/2,-h/2,w,h,h/2); g.fill(); g.shadowColor="transparent"; g.fillStyle=ink; let x=-w/2+32*k;
     if(star){g.save(); g.translate(x+22*k,0); g.beginPath(); for(let i=0;i<10;i++){const r=i%2?10*k:24*k, a=-Math.PI/2+i*Math.PI/5; g.lineTo(Math.cos(a)*r,Math.sin(a)*r)} g.closePath(); g.fill(); g.restore(); x+=iw}
@@ -2308,6 +2326,8 @@ const TPL=[
  {id:"vurgu",name:"Vurgu Yazısı",desc:"Kısa bir cümle sözcük sözcük gelir; yıldız arasına aldığın sözcükler vurgulanır.",pos:"orta",secs:5,
   fields:[{k:"text",l:"Yazı (vurgulanacak sözcükleri *yıldız* arasına al)",t:"area",rows:4,d:"Split'in *en iyi manzarası*\nMarjan Tepesi'nden izlenir"},
    {k:"style",l:"Vurgu biçimi",t:"select",d:"marker",opts:[["marker","Fosforlu kalem (turuncu şerit)"],["color","Turuncu yazı"],["underline","Alt çizgi"]]},
+   {k:"ncolor",l:"Vurgusuz yazının rengi",t:"color",d:"#ffffff"},
+   {k:"nbg",l:"Vurgusuz sözcüklere de şerit zemin ver",t:"check",d:false,rebuild:true},{k:"nbgcolor",l:"Vurgusuz şeridin rengi",t:"color",d:"#232323",when:v=>!!v.nbg},
    {k:"align",l:"Hizalama",t:"seg",d:"orta",opts:[["orta","Ortalı"],["sol","Sola dayalı"]]},
    {k:"box",l:"Zemin",t:"select",d:"none",opts:[["none","Yok (yalnızca yazı)"],["dark","Koyu kutu"],["white","Beyaz kutu"]]},
    {k:"scale",l:"Boyut",t:"range",d:100,min:40,max:200,unit:"%"}],
@@ -2398,12 +2418,14 @@ const TPL=[
  {id:"rozet",name:"Rozet",desc:"Ekrana basılan küçük etiket: burayı öneriyoruz, hap, damga, yıldız patlaması, köşe şeridi ya da puan. Önizlemede sürükle.",pos:"orta",overlay:rozetPaint,secs:5,
   fields:[{k:"type",l:"Biçim",t:"select",d:"hap",rebuild:true,opts:[["oneri","Burayı öneriyoruz (başparmak)"],["hap","Hap"],["damga","Damga (yuvarlak)"],["patlama","Yıldız patlaması"],["serit","Köşe şeridi"],["puan","Puan (yıldızlı)"]]},
    {k:"score",l:"Puan",d:"9,2",when:v=>v.type==="puan"},{k:"max",l:"En yüksek puan (boş bırakılabilir)",d:"10",when:v=>v.type==="puan"},
+   {k:"ostyle",l:"Tasarım",t:"seg",d:"hap",when:v=>v.type==="oneri",opts:[["hap","Hap"],["bant","Bant"],["kart","Beyaz kart"]]},
+   {k:"oanim",l:"Giriş",t:"seg",d:"pop",rebuild:true,when:v=>v.type==="oneri",opts:[["pop","Basılarak"],["alttan","Alttan yukarı"]]},
    {k:"otext",l:"Yazı",d:"BURAYI ÖNERİYORUZ",when:v=>v.type==="oneri"},{k:"osub",l:"Alt satır (boş bırakılabilir)",d:"",when:v=>v.type==="oneri"},
    {k:"text",l:"Yazı",d:"ÜCRETSİZ",when:v=>v.type!=="oneri"},{k:"sub",l:"İkinci satır (boş bırakılabilir)",d:"",when:v=>v.type==="damga"||v.type==="patlama"},
    {k:"corner",l:"Köşe",t:"select",d:"tr",opts:[["tr","Sağ üst"],["tl","Sol üst"],["br","Sağ alt"],["bl","Sol alt"]],when:v=>v.type==="serit"},
    {k:"color",l:"Renk",t:"select",d:"accent",opts:[["accent","Turuncu"],["white","Beyaz"],["dark","Koyu"]]},
    {k:"anchor",l:"Konum (önizlemede sürüklersen serbest konuma geçer)",t:"pick",cols:3,d:null,id0:"tr",opts:Object.keys(ROZ_ANCH).map(id=>{const [c,r]=ROZ_ANCH[id];return [id,["Sol","Orta","Sağ"][c]+" "+["üst","orta","alt"][r],[[.06+c*.31,.08+r*.31,.26,.24]]]}),when:v=>v.type!=="serit"},
-   {k:"rot",l:"Eğim",t:"range",d:-8,min:-30,max:30,unit:"°",when:v=>v.type!=="serit"},{k:"scale",l:"Boyut",t:"range",d:100,min:50,max:300,unit:"%"}]},
+   {k:"rot",l:"Eğim",t:"range",d:-8,min:-30,max:30,unit:"°",when:v=>v.type!=="serit"&&!oneriRise(v)},{k:"scale",l:"Boyut",t:"range",d:100,min:50,max:300,unit:"%"}]},
  {id:"sponsor",name:"İş Birliği Bandı",desc:"Sponsor ya da iş birliği bildirimi: turuncu etiket, yanında logo ve marka adı.",pos:"ust-sol",secs:6,inDur:.5,outDur:.45,
   fields:[{k:"kind",l:"Etiket",t:"select",d:"isbirligi",opts:[["isbirligi","İŞ BİRLİĞİ"],["sponsor","SPONSOR"],["reklam","REKLAM"],["destek","DESTEKLEYEN"]]},
    {k:"label",l:"Kendi etiketin (boş bırakırsan yukarıdaki yazılır)",d:""},
