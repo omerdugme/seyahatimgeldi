@@ -1811,6 +1811,8 @@ const KL_LAYOUTS={ // her kutu [x,y,genişlik,yükseklik], tuvalin oranı olarak
 const KL_DEF=["m2","m1","ms","m1"];
 const klSlots=v=>(KL_LAYOUTS[v.layout]||KL_LAYOUTS.y1)[1];
 const klMedia=(v,i)=>{const key=(v.ph||[])[i]; return (key&&getMedia(key))||getMedia(KL_DEF[i%KL_DEF.length])};
+const klF=(v,key,i,d)=>{const a=v[key]; return a&&a[i]!=null?+a[i]:d}; // kutu başına fotoğraf kaydırma (fx, fy: 0-1) ve yakınlaştırma (fz: %)
+function klRect(v,W,H,k,r){const mar=(v.margin==null?40:+v.margin)*k, gap=(v.gap==null?20:+v.gap)*k, ax=mar-gap/2, ay=mar-gap/2, aw=W-ax*2, ah=H-ay*2; return [ax+r[0]*aw+gap/2, ay+r[1]*ah+gap/2, r[2]*aw-gap, r[3]*ah-gap]}
 function kolajPaint(g,W,H,k,v,e){
   const bg=v.bg||"white"; g.fillStyle=bg==="white"?"#fff":bg==="black"?"#111":bg==="green"?"#00b140":bg==="custom"?(v.bgColor||"#fff"):e.accent; g.fillRect(0,0,W,H);
   const mar=(v.margin==null?40:+v.margin)*k, gap=(v.gap==null?20:+v.gap)*k, rad=(v.radius||0)*k, anim=v.anim||"fade", ax=mar-gap/2, ay=mar-gap/2, aw=W-ax*2, ah=H-ay*2;
@@ -1819,8 +1821,8 @@ function kolajPaint(g,W,H,k,v,e){
     g.save(); let dx=0, dy=0, a=1, wipe=1, zin=1;
     if(anim==="fade"){a=p; zin=1.12-.12*p} else if(anim==="slide"){a=cl(p*1.5); const d=(1-p)*Math.min(W,H)*.22; if(w>=h)dx=(i%2?1:-1)*d; else dy=(i%2?1:-1)*d} else if(anim==="wipe")wipe=p; else a=p;
     g.globalAlpha=a; g.translate(dx,dy); const hw=w>=h?w*wipe:w, hh=w>=h?h:h*wipe; rr(g,x,y,hw,hh,Math.min(rad,hw/2,hh/2)); g.clip();
-    if(m&&m.ok){if(m.kind==="vid")syncVideo(m,e.t,g); const z=(v.zoom!==false?1+.06*cl(e.t/e.D):1)*zin, contain=v.fit==="contain", sc=(contain?Math.min(w/m.w,h/m.h):Math.max(w/m.w,h/m.h))*(contain?1:z);
-      if(contain){g.fillStyle="rgba(0,0,0,.06)"; g.fillRect(x,y,w,h)} g.imageSmoothingQuality="high"; g.drawImage(m.el,x+(w-m.w*sc)/2,y+(h-m.h*sc)/2,m.w*sc,m.h*sc)}
+    if(m&&m.ok){if(m.kind==="vid")syncVideo(m,e.t,g); const z=(v.zoom!==false?1+.06*cl(e.t/e.D):1)*zin, contain=v.fit==="contain", sc=(contain?Math.min(w/m.w,h/m.h):Math.max(w/m.w,h/m.h))*(contain?1:z)*klF(v,"fz",i,100)/100, fx=klF(v,"fx",i,.5), fy=klF(v,"fy",i,.5);
+      if(contain){g.fillStyle="rgba(0,0,0,.06)"; g.fillRect(x,y,w,h)} g.imageSmoothingQuality="high"; g.drawImage(m.el,x+(w-m.w*sc)*fx,y+(h-m.h*sc)*fy,m.w*sc,m.h*sc)}
     else{g.fillStyle="#d9d4ce"; g.fillRect(x,y,w,h); g.fillStyle="#8a837c"; g.font=Fn(700,Math.min(w,h)*.2); g.textAlign="center"; g.textBaseline="middle"; g.fillText(String(i+1),x+w/2,y+h/2)}
     g.restore()});
 }
@@ -1832,7 +1834,13 @@ function kolajExtra(box,tp){
   const all=mk("label",{textContent:`Fotoğrafları toplu seç (ilk ${n} dosya sırayla kutulara yerleşir)`}), ai=mk("input",{type:"file",accept:"image/*,video/*",multiple:true,id:"f_kolaj_all"}), an=mk("span",{className:"small"});
   ai.onchange=()=>{const fs=[...ai.files].slice(0,n); if(!fs.length)return; an.textContent="Yükleniyor…"; let left=fs.length; fs.forEach((f,i)=>put(i,f,null,()=>{if(--left===0)openTpl(tp)}))}; all.append(ai,an); box.appendChild(all);
   for(let i=0;i<n;i++){const lab=mk("label",{textContent:`${i+1}. kutu`}), inp=mk("input",{type:"file",accept:"image/*,video/*",id:"f_kolaj_p"+i}), note=mk("span",{className:"small",textContent:v.ph[i]&&getMedia(v.ph[i])?"Yüklediğin dosya kullanılıyor.":"Örnek görsel kullanılıyor."});
-    inp.onchange=()=>{const f=inp.files[0]; if(f){note.textContent="Yükleniyor…"; put(i,f,note)}}; lab.append(inp,note); box.appendChild(lab)}
+    inp.onchange=()=>{const f=inp.files[0]; if(f){note.textContent="Yükleniyor…"; put(i,f,note)}}; lab.append(inp,note); box.appendChild(lab);
+    const row=mk("div",{className:"row"}), sl=(key,l,min,max,d,unit,pct)=>{const lb=mk("label",{className:"rangelab"}), cap=mk("span"), r=mk("input",{type:"range",id:`f_kolaj_${key}${i}`,min,max,step:1}); v[key]=Array.isArray(v[key])?v[key]:[];
+      const cur=()=>pct?Math.round(klF(v,key,i,d)*100):klF(v,key,i,d); r.value=cur(); const show=()=>{cap.textContent=`${l}: ${r.value}${unit}`}; show();
+      r.oninput=()=>{v[key][i]=pct?+r.value/100:+r.value; show(); save()}; lb.append(cap,r); return lb};
+    row.append(sl("fx","Sola / sağa",0,100,.5,"",true),sl("fy","Yukarı / aşağı",0,100,.5,"",true),sl("fz","Yakınlaştır",100,300,100,"%",false)); box.appendChild(row);
+    const rs=mk("button",{textContent:`${i+1}. kutuyu ortala`}); rs.onclick=()=>{["fx","fy","fz"].forEach(key=>{if(Array.isArray(v[key]))v[key][i]=null}); store.set(tp.id,v); openTpl(tp); thumbs()}; box.appendChild(rs)}
+  box.appendChild(mk("p",{className:"small",textContent:"İpucu: önizlemede bir fotoğrafı tutup sürükleyerek de kutu içinde kaydırabilirsin."}))
 }
 /* --- etkileşim çağrısı: solda yazı, sağda sırayla abone ol, beğen ve yorum yaz kartları; yorum sorusu her videoda değişir --- */
 const CG_ICON={like:new Path2D("M1 21h4V9H1v12zm22-11c0-1.1-.9-2-2-2h-6.31l.95-4.57.03-.32c0-.41-.17-.79-.44-1.06L14.17 1 7.59 7.59C7.22 7.95 7 8.45 7 9v10c0 1.1.9 2 2 2h9c.83 0 1.54-.5 1.84-1.22l3.02-7.05c.09-.23.14-.47.14-.73v-2z"),
@@ -1885,6 +1893,18 @@ function mkDrag(id,points){ // points(v,W,H,k) -> [{x,y,set(nx,ny,v)}]; en yakı
     let bi=0; pts.forEach((p,i)=>{if(Math.hypot(p.x-x,p.y-y)<Math.hypot(pts[bi].x-x,pts[bi].y-y))bi=i}); d={i:bi,dx:pts[bi].x-x,dy:pts[bi].y-y}; cv2.setPointerCapture(e.pointerId); sdraw()});
   cv2.addEventListener("pointermove",e=>{if(!d||!on())return; const [x,y]=pos2(e), W=cv2.width, H=cv2.height, pts=points(ST.vals,W,H,Math.min(W,H)/1080); if(pts[d.i])pts[d.i].set(cl((x+d.dx)/W),cl((y+d.dy)/H),ST.vals); sdraw()});
   cv2.addEventListener("pointerup",()=>{if(!d)return; d=null; if(on()){store.set(id,ST.vals);thumbs()}});
+  cv2.addEventListener("pointercancel",()=>{d=null});
+}
+{ // kolaj: önizlemede fotoğrafı tutup sürükleyince kutu içinde kaydırılır
+  const pos2=e=>{const r=cv2.getBoundingClientRect();return[(e.clientX-r.left)*cv2.width/r.width,(e.clientY-r.top)*cv2.height/r.height]};
+  const on=()=>ST.tpl&&ST.tpl.id==="kolaj"&&!ST.playing&&!ST.recording; let d=null;
+  cv2.addEventListener("pointerdown",e=>{if(!on())return; const [x,y]=pos2(e), W=cv2.width, H=cv2.height, k=Math.min(W,H)/1080, v=ST.vals;
+    const i=klSlots(v).findIndex(r=>{const [rx,ry,rw,rh]=klRect(v,W,H,k,r); return x>=rx&&x<=rx+rw&&y>=ry&&y<=ry+rh}); if(i<0)return; const m=klMedia(v,i); if(!m||!m.ok)return;
+    const [,,w,h]=klRect(v,W,H,k,klSlots(v)[i]), contain=v.fit==="contain", sc=(contain?Math.min(w/m.w,h/m.h):Math.max(w/m.w,h/m.h))*klF(v,"fz",i,100)/100;
+    d={i,x,y,fx:klF(v,"fx",i,.5),fy:klF(v,"fy",i,.5),ox:w-m.w*sc,oy:h-m.h*sc}; ST.t=null; $("scrub2").value=1000; cv2.setPointerCapture(e.pointerId)});
+  cv2.addEventListener("pointermove",e=>{if(!d||!on())return; const [x,y]=pos2(e), v=ST.vals; ["fx","fy"].forEach(key=>{v[key]=Array.isArray(v[key])?v[key]:[]});
+    if(Math.abs(d.ox)>1)v.fx[d.i]=cl(d.fx+(x-d.x)/d.ox); if(Math.abs(d.oy)>1)v.fy[d.i]=cl(d.fy+(y-d.y)/d.oy); sdraw()});
+  cv2.addEventListener("pointerup",()=>{if(!d)return; d=null; if(on()){store.set("kolaj",ST.vals);thumbs();const v=ST.vals;klSlots(v).forEach((_,i)=>{["fx","fy"].forEach(key=>{const el=$("f_kolaj_"+key+i);if(el){el.value=Math.round(klF(v,key,i,.5)*100);el.previousSibling&&(el.previousSibling.textContent=el.previousSibling.textContent.replace(/\d+$/,el.value))}})})}});
   cv2.addEventListener("pointercancel",()=>{d=null});
 }
 const DIR8={r:[1,0],l:[-1,0],u:[0,-1],d:[0,1],ur:[.7071,-.7071],ul:[-.7071,-.7071],dr:[.7071,.7071],dl:[-.7071,.7071]};
