@@ -783,16 +783,25 @@ function shadowBox(g,k,x,y,w,h,fill){g.save();g.shadowColor="rgba(0,0,0,.25)";g.
 
 /* --- bant (ulaşım bandıyla aynı ölçüler) --- */
 function bandSize(g,k,o){
-  const h=110*k; g.font=Fn(600,h*.382); const tw=g.measureText(o.title).width; g.font=Fn(500,h*.255); const sw=g.measureText(o.sub||"").width; // 1080p'de 110 px bant: yer adı 42, alt satır 28
+  const h=110*k; g.font=Fn(600,h*.382); const tw=g.measureText(o.title).width; g.font=Fn(500,h*.255); const sw=(o.sub||"").trim()?g.measureText(o.sub).width:0; // 1080p'de 110 px bant: yer adı 42, alt satır 28
+  if(o.tab)return [Math.round(h*(.30+.58-.05+.22)+Math.max(tw,sw)+h*.30),h]; // konum: ikonun solundaki boşluk = yazının sağındaki boşluk, ad ne olursa olsun
   return [h*1.07+Math.max(tw,sw)+h*.36+(o.extra||0),h];
 }
 function bandPaint(g,k,o,e,w,h){
-  shadowBox(g,k,0,0,w,h,e.accent);
-  o.glyph(g,h*.53,h/2,h*.74,e);
+  let tx=h*1.07, cw=w;
+  let ex=1; if(o.tab&&o.morph){const sq=Math.min(w,h*1.08); ex=easeIO(e.R(.72,.55)*cl((e.exitT-e.outD*.45)/(e.outD*.55))); cw=sq+(w-sq)*ex; // kare oturur, kısa bekler, sonra açılır; çıkışta önce kapanır // önce ikonlu kare gelir, sonra yana açılıp yazıyı gösterir
+    g.save(); g.translate(Math.round(e.col==="sag"?w-cw:e.col==="sol"?0:(w-cw)/2),0)}
+  shadowBox(g,k,0,0,cw,h,e.accent);
+  if(o.tab){const ic=h*.58; tx=Math.round(h*(.30+.58-.05+.22)); o.glyph(g,h*(.30-.05)+ic/2,h/2,ic/.78,e)} // ikonun görünen sol kenarı 0,30h'de, yazıdan sonra da 0,30h boşluk
+  else o.glyph(g,h*.53,h/2,h*.74,e);
+  if(o.tab&&o.morph){const sq=Math.min(w,h*1.08), lx=h*.83+(sq-h*.83)*(1-ex); g.beginPath(); g.rect(lx,0,Math.max(0,cw-lx),h); g.clip(); bandText(g,o,tx-(1-ex)*h*.7,h); g.restore(); return} // yazı ikonun arkasından kayarak çıkar
+  bandText(g,o,tx,h);
+}
+function bandText(g,o,tx,h){
   g.fillStyle="#fff"; g.textAlign="left"; g.textBaseline="alphabetic";
-  if(!(o.sub||"").trim()){g.font=Fn(600,h*.382); g.fillText(o.title,h*1.07,h*.5+h*.135); return} // alt satır yoksa başlık dikeyde ortalanır
-  g.font=Fn(600,h*.382); g.fillText(o.title,h*1.07,h*.455);
-  g.font=Fn(500,h*.255); g.fillText(o.sub,h*1.07,h*.79);
+  if(!(o.sub||"").trim()){g.font=Fn(600,h*.382); g.fillText(o.title,tx,h*.5+h*.135); return} // alt satır yoksa başlık dikeyde ortalanır
+  g.font=Fn(600,h*.382); g.fillText(o.title,tx,h*.455);
+  g.font=Fn(500,h*.255); g.fillText(o.sub,tx,h*.79);
 }
 const glyphPin=(g,cx,cy,s,e)=>{
   const im=tinted(0,"#ffffff"); if(!im)return; const p=pinImgs[0], hh=s, ww=hh*im.width/im.height, pop=easeOutBack(e.P(.25,.45));
@@ -820,7 +829,7 @@ const KF_ICON={
   pin:["Konum (pin)","M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"]};
 const KF_PATH={}; Object.keys(KF_ICON).forEach(id=>{KF_PATH[id]=new Path2D(KF_ICON[id][1])});
 const konumGlyph=v=>(g,cx,cy,s,e)=>{
-  if((v.istyle||"fill")==="fill"){const p=KF_PATH[v.kind||"gezi"]||KF_PATH.pin, pop=easeOutBack(e.P(.25,.45)), sz=s*.78; g.save(); g.translate(cx,cy); g.scale(pop*sz/24,pop*sz/24); g.translate(-12,-12); g.fillStyle="#fff"; g.fill(p); g.restore(); return}
+  if((v.istyle||"fill")==="fill"){const p=KF_PATH[v.kind||"gezi"]||KF_PATH.pin, pop=(v.kanim||"kare")==="kare"?1+.2*Math.sin(Math.PI*e.R(.42,.32)):easeOutBack(e.P(.25,.45)), sz=s*.78; g.save(); g.translate(cx,cy); g.scale(pop*sz/24,pop*sz/24); g.translate(-12,-12); g.fillStyle="#fff"; g.fill(p); g.restore(); return}
   const ic=typeIcon(v.type||"genel",v.tvar); if(!ic||!ic.im.ok)return glyphPin(g,cx,cy,s,e);
   const im=ic.im, pop=easeOutBack(e.P(.25,.45)); g.save(); g.translate(cx,cy); g.scale(pop,pop); g.imageSmoothingQuality="high";
   if(ic.full){const a=s*.92; rr(g,-a/2,-a/2,a,a,a*.23); g.clip(); g.drawImage(im,-a/2,-a/2,a,a)} // hazır kutulu ikon: küçük beyaz kutu olarak
@@ -1171,7 +1180,7 @@ function igPaint(g,W,H,k,v,e){
 /* --- nerede kalınır: harita üzerinde bölgeler --- */
 // Aynı harita motoru iki araçta kullanılır: "bolge" (Nerede Kalınır) ve "pinler" (Harita Pinleri); her birinin kendi haritası vardır.
 const BMS={bolge:{img:null,ok:false},pinler:{img:null,ok:false}}, bm=v=>BMS[(v&&v.kind)||"bolge"], BLIVE={blocked:false};
-function bolgeSetMap(im,kind){const B=BMS[kind||"bolge"];B.img=im;B.ok=true;sdraw();thumbs()}
+function bolgeSetMap(im,kind,vid){const B=BMS[kind||"bolge"];if(B.vid&&B.vid!==vid)B.vid.el.pause();B.img=im;B.vid=vid||null;B.ok=true;sdraw();thumbs()}
 Object.keys(BMS).forEach(kind=>{const im=new Image();im.onload=()=>{if(!BMS[kind].ok)bolgeSetMap(im,kind)};
   let saved=null;try{saved=localStorage.getItem("svs:"+kind+":map")}catch(e){} im.src=saved||SAMPLE});
 const newPin=(n,pt)=>({name:"YER "+n,color:"#e54c01",pts:pt?[pt]:[],fill:false,dot:false,pin:true,label:true});
@@ -1194,7 +1203,7 @@ function btile(style,z,x,y){
 }
 function bolgeT(W,H,v){
   if(bFix(v).mode==="live"){const vw=v.live.view, s=vw.scale*W/1920; return {live:true,s,C:p=>[(p[0]-vw.cx)*s+W/2,(p[1]-vw.cy)*s+H/2],inv:(x,y)=>[(x-W/2)/s+vw.cx,(y-H/2)/s+vw.cy]}}
-  const BM=bm(v), im=BM.img, iw=BM.ok?(im.naturalWidth||im.width):16, ih=BM.ok?(im.naturalHeight||im.height):9, s=Math.max(W/iw,H/ih), ox=(W-iw*s)/2, oy=(H-ih*s)/2;
+  const BM=bm(v), im=BM.img, iw=BM.ok?(BM.vid?BM.vid.w:(im.naturalWidth||im.width)):16, ih=BM.ok?(BM.vid?BM.vid.h:(im.naturalHeight||im.height)):9, s=Math.max(W/iw,H/ih), ox=(W-iw*s)/2, oy=(H-ih*s)/2;
   return {iw,ih,s,ox,oy,C:p=>[ox+p[0]*iw*s,oy+p[1]*ih*s],inv:(x,y)=>[(x-ox)/(iw*s),(y-oy)/(ih*s)]};
 }
 function centroid(pts){
@@ -1210,7 +1219,7 @@ function bolgePaint(g,W,H,k,v,e){
     for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const t=btile(v.live.style,z,((x%n)+n)%n,y); if(t.ok)g.drawImage(t,Math.floor((x/n-vw.cx)*T.s+W/2),Math.floor((y/n-vw.cy)*T.s+H/2),Math.ceil(ts)+1,Math.ceil(ts)+1)}
     g.font=Fn(400,16*k); g.textAlign="right"; g.textBaseline="alphabetic"; const tw=g.measureText(st.a).width;
     g.fillStyle="rgba(255,255,255,.75)"; g.fillRect(W-tw-16*k,H-26*k,tw+16*k,26*k); g.fillStyle="#333"; g.fillText(st.a,W-8*k,H-8*k);
-  } else if(bm(v).ok){g.imageSmoothingQuality="high";g.drawImage(bm(v).img,T.ox,T.oy,T.iw*T.s,T.ih*T.s)}
+  } else if(bm(v).ok){if(bm(v).vid)syncVideo(bm(v).vid,e.t,g); g.imageSmoothingQuality="high";g.drawImage(bm(v).img,T.ox,T.oy,T.iw*T.s,T.ih*T.s)}
   if(v.dim>0){g.fillStyle=`rgba(0,0,0,${(v.dim/100*easeOut(e.P(0,.5))).toFixed(3)})`;g.fillRect(0,0,W,H)}
   const editing=g===g2&&ST.t==null&&!ST.playing&&!ST.recording;
   R.regions.forEach((r,i)=>{
@@ -1257,12 +1266,14 @@ function bolgeForm(box,tp){
     zo.onclick=()=>{v.live.view.scale=Math.max(256*8,v.live.view.scale*.8);save()}; zi.onclick=()=>{v.live.view.scale=Math.min(256*Math.pow(2,19)*2,v.live.view.scale*1.25);save()}; row.append(stl,zo,zi); box.appendChild(row); box.appendChild(cartoKeyBox(()=>{sdraw();thumbs()}));
     const ln=mk("p",{className:"note",id:"bolgeLiveNote",textContent:"Canlı harita bu görünümde yüklenemiyor. İndirdiğin HTML dosyasını tarayıcıda açınca çalışır; burada kendi harita görselinle devam edebilirsin."}); ln.hidden=!BLIVE.blocked; box.appendChild(ln);
   }
-  const ml=mk("label",{textContent:"Harita görseli (ekran görüntüsü)"}), mi=mk("input",{type:"file",id:"f_bolge_map",accept:"image/*"}), note=mk("span",{className:"small"});
-  let hasSaved=false; try{hasSaved=!!localStorage.getItem("svs:"+tp.id+":map")}catch(e){} note.textContent=hasSaved?"Kendi haritan kullanılıyor.":"Örnek harita kullanılıyor.";
+  const ml=mk("label",{textContent:"Harita görseli ya da videosu (ekran görüntüsü, kayıt ya da drone çekimi)"}), mi=mk("input",{type:"file",id:"f_bolge_map",accept:"image/*,video/*"}), note=mk("span",{className:"small"});
+  let hasSaved=false; try{hasSaved=!!localStorage.getItem("svs:"+tp.id+":map")}catch(e){} note.textContent=bm(v).vid?"Kendi videon kullanılıyor (sayfayı yenilersen yeniden seçmen gerekir).":hasSaved?"Kendi haritan kullanılıyor.":"Örnek harita kullanılıyor.";
+  const keepPins=(w,h)=>{const B=bm(v), ow=B.ok?(B.vid?B.vid.w:(B.img.naturalWidth||B.img.width)):0, oh=B.ok?(B.vid?B.vid.h:(B.img.naturalHeight||B.img.height)):0; return ow&&Math.abs(w/h-ow/oh)<.02}; // en-boy oranı aynıysa pinler yerinde kalır
   mi.onchange=()=>{const f=mi.files[0]; if(!f)return; note.textContent="Yükleniyor…";
-    fileToDrawable(f,3840).then(c=>{bolgeSetMap(c,tp.id);
+    if(f.type.startsWith("video")||/\.(mp4|mov|m4v|webm)$/i.test(f.name)){const key="map"+Date.now(); mediaFromVideoFile(f,key,()=>{const o=MEDIA.get(key), keep=keepPins(o.w,o.h); bolgeSetMap(o.el,tp.id,o); if(!keep){v.regions=pinMode?[]:[newRegion(1)]; v.active=0} rebuild()},msg=>{note.textContent=msg}); return}
+    fileToDrawable(f,3840).then(c=>{const keep=keepPins(c.width,c.height); bolgeSetMap(c,tp.id);
       try{const s=document.createElement("canvas"),r=Math.min(1,1920/Math.max(c.width,c.height));s.width=Math.round(c.width*r);s.height=Math.round(c.height*r);s.getContext("2d").drawImage(c,0,0,s.width,s.height);localStorage.setItem("svs:"+tp.id+":map",s.toDataURL("image/jpeg",.82))}catch(e){}
-      v.regions=pinMode?[]:[newRegion(1)]; v.active=0; rebuild()},()=>{note.textContent=BADIMG})};
+      if(!keep){v.regions=pinMode?[]:[newRegion(1)]; v.active=0} rebuild()},()=>{note.textContent=BADIMG})};
   ml.append(mi,note); if(!live)box.appendChild(ml);
   (pinMode?[["pinScale","Pin boyutu",50,250,"%"],["dim","Haritayı karart",0,70,"%"]]:[["opacity","Alan opaklığı",5,90,"%"],["dim","Haritayı karart",0,70,"%"]]).forEach(([key,l,min,max,unit])=>{
     const lab=mk("label"), cap=mk("span"), r=mk("input",{type:"range",id:"f_bolge_"+key,min,max,step:1,value:v[key]==null?100:v[key]}); const show=()=>{cap.textContent=l+": "+r.value+unit}; show();
@@ -2292,7 +2303,7 @@ const TPL=[
  {id:"bolum",name:"Bölüm Ekranı",desc:"Üç ikon ve başlıkla tam ekran bölüm geçişi.",pos:"orta",full:sectionPaint,
   fields:[{k:"preset",l:"Hazır bölüm",t:"preset",d:"0",opts:PRESETS},{k:"title",l:"Başlık",d:"HAVALİMANI & ULAŞIM"},
    {k:"i1",l:"1. ikon",t:"icon",d:"s0"},{k:"i2",l:"2. ikon",t:"icon",d:"s1"},{k:"i3",l:"3. ikon",t:"icon",d:"s2"}]},
- {id:"konum",name:"Konum",desc:"Yer adını pinle birlikte gösteren bant.",pos:"alt-orta",
+ {id:"konum",name:"Konum",desc:"Yer adını pinle birlikte gösteren bant.",pos:"alt-orta",morph:v=>(v.kanim||"kare")==="kare",outDur:.6,
   fields:[{k:"istyle",l:"İkon",t:"seg",d:"fill",rebuild:true,opts:[["fill","Düz ikon"],["cizim","Çizimli ikon"]]},
    {k:"kind",l:"Yer türü",t:"select",d:"gezi",opts:Object.keys(KF_ICON).map(id=>[id,KF_ICON[id][0]]),when:v=>(v.istyle||"fill")==="fill"},
    {k:"cat",l:"Ne için",t:"seg",d:"gezi",rebuild:true,opts:[["gezi","Gezi"],["yeme","Yeme içme"]],when:v=>v.istyle==="cizim"},
@@ -2300,8 +2311,9 @@ const TPL=[
    {k:"typeicon",l:"Bu türün ikonu",t:"typeicon",d:"",when:v=>v.istyle==="cizim"},
    {k:"title",l:"Yer adı",d:"ALEXANDER NEVSKY CATHEDRAL"},
    {k:"showSub",l:"Alt satırı (konumu) göster",t:"check",d:true,rebuild:true},{k:"sub",l:"Alt satır (konum)",d:"Tallinn, Estonya",when:v=>v.showSub!==false},
+   {k:"kanim",l:"Giriş",t:"seg",d:"kare",opts:[["kare","Önce ikon, sonra açılır"],["duz","Bant birden gelir"]]},
    {k:"bscale",l:"Boyut",t:"range",d:100,min:60,max:160,unit:"%"}],
-  size:(g,k,v)=>bandSize(g,k*(v.bscale==null?100:+v.bscale)/100,{...v,sub:v.showSub!==false?v.sub:""}),paint:(g,k,v,e,w,h)=>bandPaint(g,k,{...v,sub:v.showSub!==false?v.sub:"",glyph:konumGlyph(v)},e,w,h)},
+  size:(g,k,v)=>bandSize(g,k*(v.bscale==null?100:+v.bscale)/100,{...v,tab:true,sub:v.showSub!==false?v.sub:""}),paint:(g,k,v,e,w,h)=>bandPaint(g,k,{...v,tab:true,morph:(v.kanim||"kare")==="kare",sub:v.showSub!==false?v.sub:"",glyph:konumGlyph(v)},e,w,h)},
  {id:"ekstre",name:"Hesap Kartı",desc:"Restoran ya da harcama dökümü: sağ kenarından açılır, kalemler sırayla gelir, toplam sayarak belirir.",pos:"alt-sag",edge:"right",inDur:1.2,outDur:.9,secs:8,
   fields:[],init:hesapInit,has:sv=>Array.isArray(sv.items),form:hesapForm,
   size:(g,k,v)=>{const o=hesapGeo(g,k,v);return [o.w,o.h]},paint:hesapPaint},
@@ -2562,6 +2574,8 @@ function renderTpl0(g,W,H,tp,vals,t,D,o){
   if(tp.overlay){tp.overlay(g,W,H,k,v,e);return}
   const [w,h]=tp.size(g,k,v), s=Math.min(1,(W-48*k)/w,(H-48*k)/h), m=70*k, ww=w*s, hh=h*s;
   const pp=String(o.pos||"alt-orta"), row=pp==="orta"?"orta":pp.split("-")[0], col=pp==="orta"?"orta":pp.split("-")[1]; // dokuz konum: satır (üst/orta/alt) ve sütun (sol/orta/sağ)
+  e.col=col; // konum bandı kareden açılırken hangi yöne büyüyeceğini bilir
+  e.outD=outD; e.exitT=o.exit&&!tp.dur?D-t:1e9;
   let x=col==="sol"?Math.min(m,(W-ww)/2):col==="sag"?Math.max(W-ww-m,(W-ww)/2):(W-ww)/2, y=row==="ust"?m:row==="orta"?(H-hh)/2:H-hh-m;
   if(tp.edge==="right"){ // kart yerinde durur; sağ kenarından başlayıp sola doğru açılarak oluşur (solda duruyorsa soldan)
     const mr=30*k, a2=easeIO(P(0,.55)), leftSide=col==="sol", yy=row==="orta"?(H-hh)/2:row==="ust"?mr:H-hh-mr, xx=o.center||col==="orta"?(W-ww)/2:leftSide?mr:W-ww-mr, pd=60*k;
@@ -2571,7 +2585,7 @@ function renderTpl0(g,W,H,tp,vals,t,D,o){
   if(tp.edge){ // sol kenara yapışık kart: görünmeyen soldan kayarak girer, çıkarken aynı yoldan döner
     const a2=easeOut(P(0,.7)); g.save(); g.translate(o.center?(W-ww)/2:(a2-1)*(ww+50*k),y); g.scale(s,s); tp.paint(g,k,v,e,w,h); g.restore(); return;
   }
-  const a=easeOut(P(0,.5));
+  const a=tp.morph&&tp.morph(v)?easeOut(R(0,.5)*cl(e.exitT/(outD*.45))):easeOut(P(0,.5)); // kareden açılan bant: çıkışta önce kapanır, sonra iner
   if(o.bg==="alpha"){g.save(); g.globalAlpha=a; g.translate(x,y+(1-a)*50*k); g.scale(s,s); tp.paint(g,k,v,e,w,h); g.restore(); return} // saydam çıktıda yumuşak belirme
   // yeşil ekran ve diğer zeminlerde kart hiç yarı saydam olmaz: bir pencerenin içinden aşağıdan yukarı kayarak çıkar, renkleri hep tam kalır
   const pd=60*k; g.save(); g.beginPath(); g.rect(x-pd,y-pd,ww+pd*2,hh+pd*2); g.clip(); g.translate(x,y+(1-a)*(hh+pd*1.5)); g.scale(s,s); tp.paint(g,k,v,e,w,h); g.restore();
