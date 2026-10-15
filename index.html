@@ -783,16 +783,16 @@ function shadowBox(g,k,x,y,w,h,fill){g.save();g.shadowColor="rgba(0,0,0,.25)";g.
 
 /* --- bant (ulaşım bandıyla aynı ölçüler) --- */
 function bandSize(g,k,o){
-  const h=132*k; g.font=Fn(600,h*.30); const tw=g.measureText(o.title).width; g.font=Fn(500,h*.25); const sw=g.measureText(o.sub||"").width;
+  const h=110*k; g.font=Fn(600,h*.382); const tw=g.measureText(o.title).width; g.font=Fn(500,h*.255); const sw=g.measureText(o.sub||"").width; // 1080p'de 110 px bant: yer adı 42, alt satır 28
   return [h*1.07+Math.max(tw,sw)+h*.36+(o.extra||0),h];
 }
 function bandPaint(g,k,o,e,w,h){
   shadowBox(g,k,0,0,w,h,e.accent);
   o.glyph(g,h*.53,h/2,h*.74,e);
   g.fillStyle="#fff"; g.textAlign="left"; g.textBaseline="alphabetic";
-  if(!(o.sub||"").trim()){g.font=Fn(600,h*.30); g.fillText(o.title,h*1.07,h*.5+h*.105); return} // alt satır yoksa başlık dikeyde ortalanır
-  g.font=Fn(600,h*.30); g.fillText(o.title,h*1.07,h*.415);
-  g.font=Fn(500,h*.25); g.fillText(o.sub,h*1.07,h*.76);
+  if(!(o.sub||"").trim()){g.font=Fn(600,h*.382); g.fillText(o.title,h*1.07,h*.5+h*.135); return} // alt satır yoksa başlık dikeyde ortalanır
+  g.font=Fn(600,h*.382); g.fillText(o.title,h*1.07,h*.455);
+  g.font=Fn(500,h*.255); g.fillText(o.sub,h*1.07,h*.79);
 }
 const glyphPin=(g,cx,cy,s,e)=>{
   const im=tinted(0,"#ffffff"); if(!im)return; const p=pinImgs[0], hh=s, ww=hh*im.width/im.height, pop=easeOutBack(e.P(.25,.45));
@@ -808,7 +808,19 @@ const placeCat=p=>p[1].startsWith("Yeme")?"yeme":"gezi";
 const tiKey=t=>"svs:ti:"+t, tiGet=t=>{try{return localStorage.getItem(tiKey(t))}catch(e){return null}};
 const typeIcons=t=>{const d=PLACE_TYPES.find(p=>p[0]===t); return d&&d[2]?d[2]:[]};
 function typeIcon(t,vi){const c=tiGet(t); if(c)return iconImg(c); const a=typeIcons(t); return a.length?iconImg(a[Math.min(a.length-1,Math.max(0,+vi||0))]):null}
+// düz (fill) ikonlar: 24x24 yollar, bantta beyaz tek renk
+const KF_ICON={
+  havalimani:["Havalimanı","M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z"],
+  otogar:["Otobüs terminali","M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z"],
+  tren:["Tren istasyonu","M12 2c-4 0-8 .5-8 4v9.5C4 17.43 5.57 19 7.5 19L6 20.5v.5h2.23l2-2H14l2 2h2v-.5L16.5 19c1.93 0 3.5-1.57 3.5-3.5V6c0-3.5-3.58-4-8-4zM7.5 17c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm3.5-7H6V6h5v4zm2 0V6h5v4h-5zm3.5 7c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5z"],
+  gezi:["Gezilecek yer","M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4zM9 2 7.17 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2h-3.17L15 2H9zm3 15c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5z"],
+  yeme:["Yeme içme","M11 9H9V2H7v7H5V2H3v7c0 2.12 1.66 3.84 3.75 3.97V22h2.5v-9.03C11.34 12.84 13 11.12 13 9V2h-2v7zm5-3v8h2.5v8H21V2c-2.76 0-5 2.24-5 4z"],
+  alisveris:["Alışveriş","M18 6h-2c0-2.21-1.79-4-4-4S8 3.79 8 6H6c-1.1 0-1.99.9-1.99 2L4 20c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-6-2c1.1 0 2 .9 2 2h-4c0-1.1.9-2 2-2zm0 10c-2.76 0-5-2.24-5-5h2c0 1.66 1.34 3 3 3s3-1.34 3-3h2c0 2.76-2.24 5-5 5z"],
+  otel:["Konaklama","M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z"],
+  pin:["Konum (pin)","M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 0 5z"]};
+const KF_PATH={}; Object.keys(KF_ICON).forEach(id=>{KF_PATH[id]=new Path2D(KF_ICON[id][1])});
 const konumGlyph=v=>(g,cx,cy,s,e)=>{
+  if((v.istyle||"fill")==="fill"){const p=KF_PATH[v.kind||"gezi"]||KF_PATH.pin, pop=easeOutBack(e.P(.25,.45)), sz=s*.78; g.save(); g.translate(cx,cy); g.scale(pop*sz/24,pop*sz/24); g.translate(-12,-12); g.fillStyle="#fff"; g.fill(p); g.restore(); return}
   const ic=typeIcon(v.type||"genel",v.tvar); if(!ic||!ic.im.ok)return glyphPin(g,cx,cy,s,e);
   const im=ic.im, pop=easeOutBack(e.P(.25,.45)); g.save(); g.translate(cx,cy); g.scale(pop,pop); g.imageSmoothingQuality="high";
   if(ic.full){const a=s*.92; rr(g,-a/2,-a/2,a,a,a*.23); g.clip(); g.drawImage(im,-a/2,-a/2,a,a)} // hazır kutulu ikon: küçük beyaz kutu olarak
@@ -2281,12 +2293,15 @@ const TPL=[
   fields:[{k:"preset",l:"Hazır bölüm",t:"preset",d:"0",opts:PRESETS},{k:"title",l:"Başlık",d:"HAVALİMANI & ULAŞIM"},
    {k:"i1",l:"1. ikon",t:"icon",d:"s0"},{k:"i2",l:"2. ikon",t:"icon",d:"s1"},{k:"i3",l:"3. ikon",t:"icon",d:"s2"}]},
  {id:"konum",name:"Konum",desc:"Yer adını pinle birlikte gösteren bant.",pos:"alt-orta",
-  fields:[{k:"cat",l:"Ne için",t:"seg",d:"gezi",rebuild:true,opts:[["gezi","Gezi"],["yeme","Yeme içme"]]},
-   {k:"type",l:"Yer türü",t:"select",d:"genel",rebuild:true,opts:v=>PLACE_TYPES.filter(p=>p[0]==="genel"||placeCat(p)===(v.cat||"gezi")).map(p=>[p[0],p[1].split(": ").pop()])},
-   {k:"typeicon",l:"Bu türün ikonu",t:"typeicon",d:""},
+  fields:[{k:"istyle",l:"İkon",t:"seg",d:"fill",rebuild:true,opts:[["fill","Düz ikon"],["cizim","Çizimli ikon"]]},
+   {k:"kind",l:"Yer türü",t:"select",d:"gezi",opts:Object.keys(KF_ICON).map(id=>[id,KF_ICON[id][0]]),when:v=>(v.istyle||"fill")==="fill"},
+   {k:"cat",l:"Ne için",t:"seg",d:"gezi",rebuild:true,opts:[["gezi","Gezi"],["yeme","Yeme içme"]],when:v=>v.istyle==="cizim"},
+   {k:"type",l:"Yer türü",t:"select",d:"genel",rebuild:true,when:v=>v.istyle==="cizim",opts:v=>PLACE_TYPES.filter(p=>p[0]==="genel"||placeCat(p)===(v.cat||"gezi")).map(p=>[p[0],p[1].split(": ").pop()])},
+   {k:"typeicon",l:"Bu türün ikonu",t:"typeicon",d:"",when:v=>v.istyle==="cizim"},
    {k:"title",l:"Yer adı",d:"ALEXANDER NEVSKY CATHEDRAL"},
-   {k:"showSub",l:"Alt satırı (konumu) göster",t:"check",d:true,rebuild:true},{k:"sub",l:"Alt satır (konum)",d:"Tallinn, Estonya",when:v=>v.showSub!==false}],
-  size:(g,k,v)=>bandSize(g,k,{...v,sub:v.showSub!==false?v.sub:""}),paint:(g,k,v,e,w,h)=>bandPaint(g,k,{...v,sub:v.showSub!==false?v.sub:"",glyph:konumGlyph(v)},e,w,h)},
+   {k:"showSub",l:"Alt satırı (konumu) göster",t:"check",d:true,rebuild:true},{k:"sub",l:"Alt satır (konum)",d:"Tallinn, Estonya",when:v=>v.showSub!==false},
+   {k:"bscale",l:"Boyut",t:"range",d:100,min:60,max:160,unit:"%"}],
+  size:(g,k,v)=>bandSize(g,k*(v.bscale==null?100:+v.bscale)/100,{...v,sub:v.showSub!==false?v.sub:""}),paint:(g,k,v,e,w,h)=>bandPaint(g,k,{...v,sub:v.showSub!==false?v.sub:"",glyph:konumGlyph(v)},e,w,h)},
  {id:"ekstre",name:"Hesap Kartı",desc:"Restoran ya da harcama dökümü: sağ kenarından açılır, kalemler sırayla gelir, toplam sayarak belirir.",pos:"alt-sag",edge:"right",inDur:1.2,outDur:.9,secs:8,
   fields:[],init:hesapInit,has:sv=>Array.isArray(sv.items),form:hesapForm,
   size:(g,k,v)=>{const o=hesapGeo(g,k,v);return [o.w,o.h]},paint:hesapPaint},
