@@ -194,8 +194,10 @@ textarea{font:inherit;color:var(--ink);background:var(--field);border:1px solid 
         </label>
       </div>
       <label>Arka plan
-        <select id="bg2"><option value="green">Yeşil ekran</option><option value="alpha">Saydam (alfa kanallı)</option><option value="dark">Koyu</option><option value="image">Kendi görselim</option></select>
+        <select id="bg2"><option value="green">Yeşil ekran</option><option value="alpha">Saydam (alfa kanallı)</option><option value="dark">Koyu</option><option value="color">Düz renk (istediğin renk)</option><option value="image">Kendi görselim</option></select>
       </label>
+      <div id="bgColorBox" hidden><label>Arka plan rengi <input type="color" id="bgColor2" value="#0047bb"></label>
+        <div class="row" id="bgSw" style="gap:6px;flex-wrap:wrap"></div></div>
       <label id="bgFileBox" hidden>Arka plan görseli <input type="file" id="bgFile" accept="image/*"></label>
     </fieldset>
   </aside>
@@ -1646,32 +1648,94 @@ function vurguPaint(g,k,v,e,w,h){
 }
 /* --- alıntı: büyük tırnak işareti, altında söz, en altta kimin söylediği --- */
 function alintiGeo(g,k,v){
-  const fs=76*k*(v.scale==null?100:+v.scale)/100, boxed=(v.box||"none")!=="none", maxW=1400*k, lh=fs*1.3, padX=boxed?fs*.75:fs*.25, padY=boxed?fs*.6:fs*.2, ms=fs*3, markH=ms*.36, as=fs*.5;
-  g.font=Fn(700,fs); const sp=g.measureText(" ").width, lines=[]; let n=0;
+  const fs=76*k*(v.scale==null?100:+v.scale)/100, boxed=(v.box||"none")!=="none", scrim=!boxed&&v.leg==="karart", wide=boxed||scrim, maxW=1400*k, lh=fs*1.3, padX=wide?fs*.75:fs*.25, padY=wide?fs*.6:fs*.2, ms=fs*3, markH=ms*.36, as=fs*.5;
+  g.font=Fn(700,fs); const sp=g.measureText(" ").width, lines=[];
   (v.text||"").split("\n").forEach(raw=>{ if(!raw.trim())return; let hl=false, cur=[], x=0; const words=[];
     raw.split(/(\*)/).forEach(part=>{if(part==="*"){hl=!hl;return} part.split(/\s+/).filter(Boolean).forEach(t=>words.push({t,hl}))});
     const push=()=>{if(cur.length){lines.push({words:cur,w:x-sp});cur=[];x=0}};
     words.forEach(w=>{w.w=g.measureText(w.t).width; if(cur.length&&x+w.w>maxW)push(); w.x=x; cur.push(w); x+=w.w+sp}); push()});
+  // yan yana duran vurgulu (ve vurgusuz) sözcükler tek şerit olur
+  lines.forEach(L=>{L.runs=[]; L.nruns=[]; let r=null, q=null; L.words.forEach(w=>{if(w.hl){q=null; if(r)r.b=w; else L.runs.push(r={a:w,b:w})} else {r=null; if(q)q.b=w; else L.nruns.push(q={a:w,b:w})}})});
   const who=(v.who||"").trim(), role=(v.role||"").trim(); g.font=Fn(800,as); const whoW=who?g.measureText(who).width:0; g.font=Fn(500,as*.86); const roleW=role?g.measureText(role).width:0;
   const dash=who||role?as*1.3:0, autW=dash+(who||role?as*.4:0)+whoW+(who&&role?as*.45:0)+roleW, autH=who||role?as*2.3:0;
   const w=Math.max(ms*.6,autW,...lines.map(L=>L.w))+padX*2;
-  return {fs,lh,lines,padX,padY,boxed,ms,markH,as,who,role,whoW,roleW,dash,autW,autH,w,h:padY*2+markH+fs*.25+Math.max(1,lines.length)*lh+autH};
+  return {fs,lh,lines,padX,padY,boxed,scrim,ms,markH,as,who,role,whoW,roleW,dash,autW,autH,w,h:padY*2+markH+fs*.25+Math.max(1,lines.length)*lh+autH};
 }
 function alintiPaint(g,k,v,e,w,h){
-  const o=alintiGeo(g,k,v), fs=o.fs, bx=v.box||"none", onAcc=bx==="accent", fg=bx==="white"?"#232323":"#fff", ac=onAcc?"#fff":e.accent, center=(v.align||"sol")==="orta";
-  if(o.boxed){g.save(); g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=26*k; g.shadowOffsetY=8*k; g.fillStyle=bx==="white"?"#fff":onAcc?e.accent:"rgba(20,18,16,.86)"; g.fillRect(0,0,w,h); g.restore()}
-  const sh=()=>{if(!o.boxed){g.shadowColor="rgba(0,0,0,.55)"; g.shadowBlur=fs*.16; g.shadowOffsetY=fs*.04}};
+  const o=alintiGeo(g,k,v), fs=o.fs, bx=v.box||"none", onAcc=bx==="accent", center=(v.align||"sol")==="orta", st=v.hstyle||"marker", hc=v.hcolor||e.accent, nbg=!!v.nbg, leg=v.leg||"golge";
+  const nc=(v.ncolor||"").toLowerCase(), fg=nc&&!(bx==="white"&&nc==="#ffffff")?nc:(bx==="white"?"#232323":"#fff"), ac=onAcc?"#fff":hc;
+  if(o.boxed){const op=(v.boxOp==null?100:+v.boxOp)/100; g.save(); g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=26*k; g.shadowOffsetY=8*k;
+    g.fillStyle=bx==="white"?"#fff":onAcc?e.accent:bx==="custom"?(v.bgColor||"#1d1a17"):"#141210"; g.globalAlpha*=(bx==="dark"||bx==="custom")?op:1; g.fillRect(0,0,w,h); g.restore()}
+  if(o.scrim){const p=easeOut(e.P(0,.6)); g.save(); g.globalAlpha*=p; g.translate(w/2,h/2); g.scale(w/2,h/2); const gr=g.createRadialGradient(0,0,0,0,0,1); gr.addColorStop(0,"rgba(0,0,0,.62)"); gr.addColorStop(.55,"rgba(0,0,0,.45)"); gr.addColorStop(1,"rgba(0,0,0,0)"); g.fillStyle=gr; g.beginPath(); g.arc(0,0,1,0,7); g.fill(); g.restore()} // görüntü üstünde okunurluk için yumuşak karartma
+  const sh=()=>{if(o.boxed||leg==="yok")return; if(leg==="guclu"){g.shadowColor="rgba(0,0,0,.85)"; g.shadowBlur=fs*.3; g.shadowOffsetY=fs*.05} else {g.shadowColor="rgba(0,0,0,.55)"; g.shadowBlur=fs*.16; g.shadowOffsetY=fs*.04}};
   g.textBaseline="alphabetic"; g.textAlign="left";
   { // tırnak işareti: hafif büyüyerek belirir
     const p=easeOut(e.P(.1,.5)); g.save(); g.globalAlpha*=p; sh(); g.font=Fn(900,o.ms); const mw=g.measureText("“").width, mx=center?(w-mw)/2:o.padX-o.ms*.03, my=o.padY+o.ms*.76;
     g.translate(mx+mw/2,my-o.ms*.55); g.scale(.6+.4*p,.6+.4*p); g.fillStyle=ac; if(onAcc)g.globalAlpha*=.55; g.fillText("“",-mw/2,o.ms*.55); g.restore()}
   const y0=o.padY+o.markH+fs*.25; g.font=Fn(700,fs);
-  o.lines.forEach((L,li)=>{const p=easeOut(e.P(.35+li*.16,.5)); if(p<=0)return; const x0=center?(w-L.w)/2:o.padX, base=y0+li*o.lh+fs*.95+(1-p)*fs*.35; g.save(); g.globalAlpha*=p; sh();
-    L.words.forEach(wo=>{g.fillStyle=wo.hl&&!onAcc?e.accent:fg; if(wo.hl&&onAcc){g.fillRect(x0+wo.x,base+fs*.12,wo.w,fs*.07)} g.fillText(wo.t,x0+wo.x,base)}); g.restore()});
+  o.lines.forEach((L,li)=>{const d=.35+li*.16, p=easeOut(e.P(d,.5)); if(p<=0)return; const x0=center?(w-L.w)/2:o.padX, base=y0+li*o.lh+fs*.95+(1-p)*fs*.35, pb=easeIO(e.P(d+.1,.5));
+    const strip=(r,col)=>{const xa=x0+r.a.x, xb=x0+r.b.x+r.b.w; g.fillStyle=col; g.fillRect(xa-fs*.14,base-fs*.9,(xb-xa+fs*.28)*pb,fs*1.16)};
+    g.save(); g.globalAlpha*=p; if(nbg)L.nruns.forEach(r=>strip(r,v.nbgcolor||"#232323")); if(st==="marker")L.runs.forEach(r=>strip(r,hc));
+    L.words.forEach(wo=>{const onStrip=wo.hl?st==="marker":nbg; g.save(); if(!onStrip)sh();
+      g.fillStyle=wo.hl?(st==="marker"?onColor(hc):st==="color"&&!onAcc?hc:fg):fg; g.fillText(wo.t,x0+wo.x,base); g.restore();
+      if(wo.hl&&(st==="underline"||(st==="color"&&onAcc))){g.fillStyle=st==="underline"?hc:fg; g.fillRect(x0+wo.x,base+fs*.12,wo.w*pb,fs*.08)}}); g.restore()});
   if(o.autH){const d=.35+o.lines.length*.16+.15, p=easeOut(e.P(d,.5)), pl=easeIO(e.P(d,.6)), x0=center?(w-o.autW)/2:o.padX, base=y0+o.lines.length*o.lh+o.as*1.55; let x=x0;
     g.save(); sh(); g.fillStyle=ac; g.fillRect(x,base-o.as*.36,o.dash*pl,Math.max(2*k,o.as*.1)); x+=o.dash+o.as*.4; g.globalAlpha*=p;
-    if(o.who){g.font=Fn(800,o.as); g.fillStyle=fg; g.fillText(o.who,x,base); x+=o.whoW+o.as*.45}
-    if(o.role){g.font=Fn(500,o.as*.86); g.fillStyle=fg; g.globalAlpha*=.78; g.fillText(o.role,x,base)} g.restore()}
+    const wc=v.wcolor||fg;
+    if(o.who){g.font=Fn(800,o.as); g.fillStyle=wc; g.fillText(o.who,x,base); x+=o.whoW+o.as*.45}
+    if(o.role){g.font=Fn(500,o.as*.86); g.fillStyle=wc; g.globalAlpha*=.78; g.fillText(o.role,x,base)} g.restore()}
+}
+/* --- alıntı, yeni tasarımlar: "etiket" (kalın büyük harf, başta ve sonda tırnak, isim turuncu etikette),
+   "kare" (tırnak turuncu karenin içinde, isim etikette, yanında ok), "hap" (ortalı, yuvarlak vurgu ve yuvarlak isim hapı) --- */
+const QPATH=new Path2D("M6 17h3l2-4V7H5v6h3zm8 0h3l2-4V7h-6v6h3z"); // köşeli kalın tırnak (kapanış); açılış için 180° döner
+const drawQ=(g,cx,cy,size,col,open,pop)=>{g.save(); g.translate(cx,cy); g.scale(pop*size/14,pop*size/14); if(open)g.rotate(Math.PI); g.translate(-12,-12); g.fillStyle=col; g.fill(QPATH); g.restore()};
+function alinti2Geo(g,k,v){
+  const lay=v.layout, up=lay==="etiket", wt=up?900:800, sc=(v.scale==null?100:+v.scale)/100, fs=(up?70:72)*k*sc, lh=fs*(up?1.14:1.22), maxW=(lay==="kare"?1150:1300)*k*sc;
+  const boxed=(v.box||"none")!=="none", scrim=!boxed&&v.leg==="karart", wide=boxed||scrim, center=lay==="hap"?true:(v.align||"sol")==="orta";
+  const tx=s=>up?s.toLocaleUpperCase("tr"):s;
+  g.font=Fn(wt,fs); const sp=g.measureText(" ").width, lines=[];
+  (v.text||"").split("\n").forEach(raw=>{ if(!raw.trim())return; let hl=false, cur=[], x=0; const words=[];
+    raw.split(/(\*)/).forEach(part=>{if(part==="*"){hl=!hl;return} part.split(/\s+/).filter(Boolean).forEach(t=>words.push({t:tx(t),hl}))});
+    const push=()=>{if(cur.length){lines.push({words:cur,w:x-sp});cur=[];x=0}};
+    words.forEach(w=>{w.w=g.measureText(w.t).width; if(cur.length&&x+w.w>maxW)push(); w.x=x; cur.push(w); x+=w.w+sp}); push()});
+  lines.forEach(L=>{L.runs=[]; L.nruns=[]; let r=null, q=null; L.words.forEach(w=>{if(w.hl){q=null; if(r)r.b=w; else L.runs.push(r={a:w,b:w})} else {r=null; if(q)q.b=w; else L.nruns.push(q={a:w,b:w})}})});
+  const tw=Math.max(fs,...lines.map(L=>L.w)), nl=Math.max(1,lines.length), th=nl*lh;
+  const who=tx((v.who||"").trim()), role=(v.role||"").trim(), as=fs*.42, lp=as*.5; g.font=Fn(800,as); const whoW=who?g.measureText(who).width:0; g.font=Fn(500,as*.9); const roleW=role?g.measureText(role).width:0;
+  const labW=who?whoW+lp*2:0, labH=as*1.55, arrow=lay==="kare"&&who?as*2.2:0, autW=labW+(role?(who?as*.5:0)+roleW:0)+arrow, autH=who||role?labH+fs*.42:0;
+  const pad=wide?fs*.7:fs*.15, qs=lay==="kare"?0:fs*(up?1.5:1.25), sq=lay==="kare"?fs*1.32:0, gap=lay==="kare"?fs*.3:0;
+  const hang=lay==="kare"?0:qs*.62; // tırnaklar yazının dışına taşar
+  const textX=pad+(lay==="kare"?sq+gap:hang), w=Math.max(textX+tw+hang+pad, pad*2+autW+(lay==="kare"?sq+gap:0)), top=pad+(lay==="kare"?0:qs*.28);
+  const h=top+Math.max(th,sq)+autH+pad+(lay==="kare"?0:qs*.12);
+  return {lay,up,wt,fs,lh,lines,tw,th,who,role,as,lp,whoW,roleW,labW,labH,arrow,autW,autH,pad,qs,sq,gap,hang,textX,top,center,boxed,scrim,w,h};
+}
+function alinti2Paint(g,k,v,e,w,h){
+  const o=alinti2Geo(g,k,v), fs=o.fs, bx=v.box||"none", st=v.hstyle||"marker", hc=v.hcolor||e.accent, nbg=!!v.nbg, leg=v.leg||"golge", round=o.lay==="hap";
+  const nc=(v.ncolor||"").toLowerCase(), fg=nc&&!(bx==="white"&&nc==="#ffffff")?nc:(bx==="white"?"#232323":"#fff"), onHc=onColor(hc), qc=bx==="accent"?"#fff":hc;
+  if(o.boxed){const op=(v.boxOp==null?100:+v.boxOp)/100; g.save(); g.fillStyle=bx==="white"?"#fff":bx==="accent"?e.accent:bx==="custom"?(v.bgColor||"#1d1a17"):"#141210"; g.globalAlpha*=(bx==="dark"||bx==="custom")?op:1; g.fillRect(0,0,w,h); g.restore()}
+  if(o.scrim){const p=easeOut(e.P(0,.6)); g.save(); g.globalAlpha*=p; g.translate(w/2,h/2); g.scale(w/2,h/2); const gr=g.createRadialGradient(0,0,0,0,0,1); gr.addColorStop(0,"rgba(0,0,0,.62)"); gr.addColorStop(.55,"rgba(0,0,0,.45)"); gr.addColorStop(1,"rgba(0,0,0,0)"); g.fillStyle=gr; g.beginPath(); g.arc(0,0,1,0,7); g.fill(); g.restore()}
+  const sh=()=>{if(o.boxed||leg==="yok")return; if(leg==="guclu"){g.shadowColor="rgba(0,0,0,.85)"; g.shadowBlur=fs*.3; g.shadowOffsetY=fs*.05} else {g.shadowColor="rgba(0,0,0,.55)"; g.shadowBlur=fs*.16; g.shadowOffsetY=fs*.04}};
+  const areaX=o.textX, areaW=w-o.textX-(o.lay==="kare"?o.pad:o.hang+o.pad), lx=L=>o.center?areaX+(areaW-L.w)/2:areaX, base=i=>o.top+i*o.lh+fs*.86;
+  g.textBaseline="alphabetic"; g.textAlign="left";
+  // tırnak işaretleri
+  const pq=easeOutBack(e.P(.1,.45));
+  if(o.lay==="kare"){const s=o.sq*pq, x=o.pad+(o.sq-s)/2, y=o.top+(o.sq-s)/2; g.fillStyle=hc; g.fillRect(x,y,s,s); drawQ(g,o.pad+o.sq/2,o.top+o.sq/2,o.sq*.56,onHc,true,cl(pq))}
+  else if(o.lines.length){const L0=o.lines[0], Ln=o.lines[o.lines.length-1], li=o.lines.length-1, qz=o.qs*.72, pc=easeOutBack(e.P(.35+li*.16+.3,.45));
+    g.save(); sh(); drawQ(g,lx(L0)-qz*.78,base(0)-fs*.66,qz,qc,true,pq); drawQ(g,lx(Ln)+Ln.w+qz*.78,base(li)-fs*.12,qz,qc,false,pc); g.restore()}
+  // satırlar
+  g.font=Fn(o.wt,fs);
+  o.lines.forEach((L,li)=>{const d=.3+li*.16, p=easeOut(e.P(d,.5)); if(p<=0)return; const x0=lx(L), b=base(li)+(1-p)*fs*.3, pb=easeIO(e.P(d+.1,.5));
+    const strip=(r,col)=>{const xa=x0+r.a.x, xb=x0+r.b.x+r.b.w, sw=(xb-xa+fs*.24)*pb; g.fillStyle=col; if(round){rr(g,xa-fs*.12,b-fs*.84,sw,fs*1.06,fs*.22); g.fill()} else g.fillRect(xa-fs*.12,b-fs*.84,sw,fs*1.04)};
+    g.save(); g.globalAlpha*=p; if(nbg)L.nruns.forEach(r=>strip(r,v.nbgcolor||"#232323")); if(st==="marker")L.runs.forEach(r=>strip(r,hc));
+    L.words.forEach(wo=>{const onStrip=wo.hl?st==="marker":nbg; g.save(); if(!onStrip)sh(); g.font=Fn(o.wt,fs);
+      g.fillStyle=wo.hl?(st==="marker"?onHc:st==="color"?hc:fg):fg; g.fillText(wo.t,x0+wo.x,b); g.restore();
+      if(wo.hl&&st==="underline"){g.fillStyle=hc; g.fillRect(x0+wo.x,b+fs*.12,wo.w*pb,fs*.08)}}); g.restore()});
+  // isim etiketi ve unvan
+  if(o.autH){const d=.3+o.lines.length*.16+.2, p=easeIO(e.P(d,.5)), pt=easeOut(e.P(d+.15,.4)), y=o.top+Math.max(o.th,o.sq)+fs*.42;
+    let x=o.center?(w-o.autW)/2:(o.lay==="kare"?o.textX:o.textX);
+    if(o.who){g.save(); g.fillStyle=hc; const lw=o.labW*p; if(round){rr(g,x,y,Math.max(o.labH*.1,lw),o.labH,o.labH/2); g.fill()} else g.fillRect(x,y,lw,o.labH);
+      g.beginPath(); g.rect(x,y,lw,o.labH); g.clip(); g.fillStyle=onHc; g.font=Fn(800,o.as); g.fillText(o.who,x+o.lp,y+o.labH*.5+o.as*.36); g.restore(); x+=o.labW}
+    if(o.arrow){g.save(); g.globalAlpha*=pt; sh(); g.strokeStyle=fg; g.lineWidth=Math.max(2*k,o.as*.12); g.lineCap="round"; const ax=x+o.as*.5, ay=y+o.labH/2, al=o.as*1.5; g.beginPath(); g.moveTo(ax+al,ay); g.lineTo(ax,ay); g.moveTo(ax+o.as*.45,ay-o.as*.45); g.lineTo(ax,ay); g.lineTo(ax+o.as*.45,ay+o.as*.45); g.stroke(); g.restore(); x+=o.arrow}
+    if(o.role){g.save(); g.globalAlpha*=pt; sh(); g.fillStyle=v.wcolor||fg; g.font=Fn(500,o.as*.9); g.fillText(o.role,x+(o.who?o.as*.5:0),y+o.labH*.5+o.as*.33); g.restore()}}
 }
 /* --- karşılaştırma kartı: iki ya da üç seçenek yan yana, satır satır karşılaştırılır; önerilen sütun turuncu --- */
 const kiyasK=(k,v)=>k*1.5*(v.scale==null?100:+v.scale)/100;
@@ -2380,12 +2444,21 @@ const TPL=[
    {k:"scale",l:"Boyut",t:"range",d:100,min:40,max:200,unit:"%"}],
   size:(g,k,v)=>{const o=vurguGeo(g,k,v);return [o.w,o.h]},paint:vurguPaint},
  {id:"alinti",name:"Alıntı",desc:"Büyük tırnak işaretiyle birinin sözü; altında kimin söylediği.",pos:"orta",secs:6,
-  fields:[{k:"text",l:"Söz (öne çıkacak sözcükleri *yıldız* arasına alabilirsin)",t:"area",rows:4,d:"Bu şehri anlamak için haritayı kapatıp *sokaklarda kaybolmak* gerek."},
+  fields:[{k:"layout",l:"Tasarım",t:"select",d:"klasik",rebuild:true,opts:[["klasik","Klasik (büyük tırnak üstte)"],["etiket","Kalın büyük harf, isim etikette"],["kare","Tırnak turuncu karede, isim okla"],["hap","Ortalı, yuvarlak vurgu ve isim hapı"]]},
+   {k:"text",l:"Söz (öne çıkacak sözcükleri *yıldız* arasına alabilirsin)",t:"area",rows:4,d:"Bu şehri anlamak için haritayı kapatıp *sokaklarda kaybolmak* gerek."},
    {k:"who",l:"Kim söylemiş (boş bırakılabilir)",d:"Marko"},{k:"role",l:"Unvanı ya da kaynağı (boş bırakılabilir)",d:"Yerel rehber, Split"},
-   {k:"box",l:"Zemin",t:"select",d:"none",opts:[["none","Yok (yalnızca yazı)"],["dark","Koyu kutu"],["white","Beyaz kutu"],["accent","Turuncu kutu"]]},
-   {k:"align",l:"Hizalama",t:"seg",d:"sol",opts:[["sol","Sola dayalı"],["orta","Ortalı"]]},
+   {k:"hstyle",l:"Vurgu biçimi",t:"select",d:"marker",opts:[["marker","Fosforlu kalem (şerit)"],["color","Renkli yazı"],["underline","Alt çizgi"]]},
+   {k:"hcolor",l:"Vurgu rengi",t:"color",d:"#e54c01"},
+   {k:"ncolor",l:"Vurgusuz yazının rengi",t:"color",d:"#ffffff"},
+   {k:"nbg",l:"Vurgusuz sözcüklere de şerit zemin ver",t:"check",d:false,rebuild:true},{k:"nbgcolor",l:"Vurgusuz şeridin rengi",t:"color",d:"#232323",when:v=>!!v.nbg},
+   {k:"wcolor",l:"Kim söylemiş yazısının rengi",t:"color",d:"#ffffff"},
+   {k:"box",l:"Zemin",t:"select",d:"none",rebuild:true,opts:[["none","Yok (yalnızca yazı)"],["dark","Koyu kutu"],["white","Beyaz kutu"],["accent","Turuncu kutu"],["custom","Kendi rengim"]]},
+   {k:"bgColor",l:"Kutu rengi",t:"color",d:"#1d1a17",when:v=>v.box==="custom"},
+   {k:"boxOp",l:"Kutunun opaklığı",t:"range",d:100,min:20,max:100,unit:"%",when:v=>v.box==="custom"||v.box==="dark"},
+   {k:"leg",l:"Görüntü üstünde okunurluk",t:"select",d:"golge",when:v=>(v.box||"none")==="none",opts:[["golge","Hafif gölge"],["guclu","Güçlü gölge"],["karart","Arkasını yumuşak karart (görüntü üstü için; yeşil ekranda kullanma)"],["yok","Hiçbiri"]]},
+   {k:"align",l:"Hizalama",t:"seg",d:"sol",opts:[["sol","Sola dayalı"],["orta","Ortalı"]],when:v=>v.layout!=="hap"},
    {k:"scale",l:"Boyut",t:"range",d:100,min:40,max:200,unit:"%"}],
-  size:(g,k,v)=>{const o=alintiGeo(g,k,v);return [o.w,o.h]},paint:alintiPaint},
+  size:(g,k,v)=>{const o=(v.layout||"klasik")==="klasik"?alintiGeo(g,k,v):alinti2Geo(g,k,v);return [o.w,o.h]},paint:(g,k,v,e,w,h)=>((v.layout||"klasik")==="klasik"?alintiPaint:alinti2Paint)(g,k,v,e,w,h)},
  {id:"kiyas",name:"Karşılaştırma Kartı",desc:"İki ya da üç seçeneği satır satır karşılaştırır; önerdiğin sütun turuncu öne çıkar.",pos:"orta",secs:7,
   fields:[{k:"title",l:"Başlık (boş bırakılabilir)",d:"Havalimanından Şehre"},
    {k:"a",l:"1. seçenek",d:"Otobüs"},{k:"b",l:"2. seçenek",d:"Taksi"},{k:"c",l:"3. seçenek (boş bırakırsan iki sütun olur)",d:""},
@@ -2555,7 +2628,7 @@ TPL.forEach(t=>{if(t.map){t.size=(g,k,v)=>infoSize(g,k,t.map(v));t.paint=(g,k,v,
 
 function renderTpl(g,W,H,tp,vals,t,D,o){
   // yeşil ekranda gölge yeşille karışıp kenarlarda koyu yeşil bir hale bırakır; bu yüzden yeşil zeminde hiçbir gölge çizilmez ve kart konumları tam piksele oturur
-  if(o.bg!=="green"||tp.full)return renderTpl0(g,W,H,tp,vals,t,D,o);
+  if((o.bg!=="green"&&o.bg!=="color")||tp.full)return renderTpl0(g,W,H,tp,vals,t,D,o); // düz renk zemin de keylenebilir: orada da gölge yok
   Object.defineProperty(g,"shadowColor",{configurable:true,get:()=>"rgba(0,0,0,0)",set:()=>{}}); Object.defineProperty(g,"shadowBlur",{configurable:true,get:()=>0,set:()=>{}});
   const tr=g.translate; g.translate=function(x,y){const m=this.getTransform(); return tr.call(this,m.a===1&&m.d===1?Math.round(x):x,m.a===1&&m.d===1?Math.round(y):y)};
   try{return renderTpl0(g,W,H,tp,vals,t,D,o)} finally{delete g.shadowColor; delete g.shadowBlur; delete g.translate}
@@ -2565,7 +2638,7 @@ function renderTpl0(g,W,H,tp,vals,t,D,o){
   g.setTransform(1,0,0,1,0,0); g.globalAlpha=1;
   if(o.bg==="image"&&o.img){const nw=o.img.naturalWidth||o.img.width,nh=o.img.naturalHeight||o.img.height,s=Math.max(W/nw,H/nh),iw=nw*s,ih=nh*s;g.drawImage(o.img,(W-iw)/2,(H-ih)/2,iw,ih)}
   else if(o.bg==="alpha"&&!tp.full)g.clearRect(0,0,W,H); // saydam zemin: yalnızca grafik çizilir
-  else{g.fillStyle=o.bg==="green"?"#00b140":"#26221f";g.fillRect(0,0,W,H)}
+  else{g.fillStyle=o.bg==="green"?"#00b140":o.bg==="color"?(o.bgColor||"#0047bb"):"#26221f";g.fillRect(0,0,W,H)}
   // giriş ve çıkış süreleri ayarlanabilir: sağ kartlarda açılma süresi uzar ve içerik ona göre gecikir, diğerlerinde bütün giriş aynı oranda yavaşlar
   const card=tp.edge==="right", base=card?.55:.5, inD=Math.max(.1,o.inDur||tp.inDur||base), outD=Math.max(.1,o.outDur||tp.outDur||.35), f=card?1:inD/base, sh=card?inD-base:0;
   const out=o.exit&&!tp.dur?cl((D-t)/outD):1, R=(d,dur)=>card&&d===0?cl(t/inD):cl((t-(d*f+sh))/((dur||.5)*f)), P=(d,dur)=>R(d,dur)*out, e={t,D,P,R,accent:o.accent,exitOn:o.exit,bg:o.bg};
@@ -2593,7 +2666,7 @@ function renderTpl0(g,W,H,tp,vals,t,D,o){
 
 const ST={tpl:null,vals:{},t:null,playing:false,recording:false,img:null};
 const dur2=()=>ST.tpl&&ST.tpl.dur?ST.tpl.dur(ST.vals):Math.max(2,+$("secs2").value||5);
-const opts2=()=>({inDur:+$("in2").value||0,outDur:+$("out2").value||0,accent:$("accent2").value,pos:$("pos2").value,exit:$("exit2").checked,bg:$("bg2").value,img:ST.img});
+const opts2=()=>({inDur:+$("in2").value||0,outDur:+$("out2").value||0,accent:$("accent2").value,pos:$("pos2").value,bgColor:$("bgColor2").value,exit:$("exit2").checked,bg:$("bg2").value,img:ST.img});
 function sdraw(){if(!ST.tpl)return;const D=dur2();renderTpl(g2,cv2.width,cv2.height,ST.tpl,ST.vals,ST.t==null?(ST.tpl.rest?ST.tpl.rest(ST.vals):D-Math.max(.4,(+$("out2").value||ST.tpl.outDur||.35)+.05)):ST.t,D,opts2())}
 function status2(s){$("status2").textContent=s||""}
 const store={get(id){try{return JSON.parse(localStorage.getItem("svs:"+id))||{}}catch(e){return {}}},set(id,v){try{localStorage.setItem("svs:"+id,JSON.stringify(v))}catch(e){}}};
@@ -2606,7 +2679,7 @@ function openTpl(tp){
     const pr=store.get("pace:"+tp.id); $("in2").value=pr.i||tp.inDur||(tp.edge==="right"?.55:.5); $("out2").value=pr.o||tp.outDur||.35; if(!tp.dur)$("secs2").value=pr.s||tp.secs||5; $("exit2").checked=pr.x!==false; $("out2").disabled=!$("exit2").checked; // kaybolma seçimi her araç için ayrı hatırlanır
   }
   if(tp.init){ST.vals=tplHas(tp,saved)?saved:tp.init();(ST.vals.scenes||[]).forEach(sc=>{if(sc.media&&sc.media[0]!=="m"&&!MEDIA.has(sc.media)&&!(sc.media[0]==="p"&&lsGet("svs:img:"+sc.media)))sc.media=null})}
-  $("bg2").closest("label").hidden=!!tp.full; $("pos2").closest("label").hidden=!!(tp.full||tp.overlay); $("bgFileBox").hidden=!!tp.full||$("bg2").value!=="image";
+  $("bg2").closest("label").hidden=!!tp.full; $("pos2").closest("label").hidden=!!(tp.full||tp.overlay); $("bgFileBox").hidden=!!tp.full||$("bg2").value!=="image"; $("bgColorBox").hidden=!!tp.full||$("bg2").value!=="color";
   { const st=!!tp.still; for(const id of ["play2","scrub2","rec2","seq2"])$(id).hidden=st; $("png2").textContent=st?"Kapağı indir (JPG, 1280×720)":"Bu kareyi indir (PNG)"; $("png2").classList.toggle("primary",st);
     $("fmt2").closest("label").hidden=st; $("secs2").closest("label").hidden=st||!!tp.dur; $("speedRow").hidden=st||!!tp.dur; $("exit2").closest("label").hidden=st; if(st&&(cv2.width!==1920||cv2.height!==1080)){ST.fmtBack=$("fmt2").value;cv2.width=1920;cv2.height=1080;$("fmt2").value="1920x1080"}
     if(!st&&ST.fmtBack){$("fmt2").value=ST.fmtBack;const [fw,fh]=ST.fmtBack.split("x").map(Number);cv2.width=fw;cv2.height=fh;ST.fmtBack=null} } // kapaktan çıkınca önceki format (varsayılan 4K) geri gelir
@@ -2736,7 +2809,13 @@ const alphaOn=()=>$("bg2").value==="alpha"&&ST.tpl&&!ST.tpl.full;
     const c=document.createElement("i"); c.style.cssText=`left:${8+col*31}%;top:${10+row*30}%;width:22%;height:20%`; bt.appendChild(c); bt.onclick=()=>{$("pos2").value=p;$("pos2").dispatchEvent(new Event("input",{bubbles:true}));posSync()}; grid.appendChild(bt)});
 }
 function posSync(){[...$("posGrid").children].forEach(b=>b.setAttribute("aria-pressed",b.id==="pos2_"+$("pos2").value))}
-for(const id of ["accent2","secs2","in2","out2","pos2","exit2","bg2"])$(id).addEventListener("input",()=>{durNote();$("bgFileBox").hidden=$("bg2").value!=="image";cv2.classList.toggle("alpha",!!alphaOn());sdraw()});
+for(const id of ["accent2","secs2","in2","out2","pos2","exit2","bg2"])$(id).addEventListener("input",()=>{durNote();$("bgFileBox").hidden=$("bg2").value!=="image";$("bgColorBox").hidden=!(ST.tpl&&!ST.tpl.full)||$("bg2").value!=="color";cv2.classList.toggle("alpha",!!alphaOn());sdraw()});
+{ // düz renk zemin: hazır keyleme renkleri ve kendi rengin; son seçim hatırlanır
+  const ci=$("bgColor2"); try{const sv=localStorage.getItem("svs:bgColor"); if(sv)ci.value=sv}catch(e){}
+  const set=c=>{ci.value=c; try{localStorage.setItem("svs:bgColor",c)}catch(e){} sdraw(); thumbs()};
+  ci.addEventListener("input",()=>set(ci.value));
+  [["#0047bb","Mavi ekran"],["#00b140","Yeşil"],["#ff00ff","Magenta"],["#000000","Siyah"],["#ffffff","Beyaz"],["#e54c01","Turuncu"]].forEach(([c,l])=>{const b=document.createElement("button"); b.type="button"; b.title=l; b.setAttribute("aria-label",l); b.style.cssText="width:28px;height:28px;padding:0;border:2px solid var(--line);border-radius:6px;background:"+c; b.onclick=()=>set(c); $("bgSw").appendChild(b)});
+}
 /* --- zip (sıkıştırmasız) yazıcı: PNG dizisini tek dosyada indirmek için --- */
 const CRC_T=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 const crc32=u=>{let c=~0;for(let i=0;i<u.length;i++)c=CRC_T[(c^u[i])&255]^(c>>>8);return(~c)>>>0};
