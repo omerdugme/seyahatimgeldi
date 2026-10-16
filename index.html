@@ -1181,13 +1181,13 @@ function igPaint(g,W,H,k,v,e){
 
 /* --- nerede kalınır: harita üzerinde bölgeler --- */
 // Aynı harita motoru iki araçta kullanılır: "bolge" (Nerede Kalınır) ve "pinler" (Harita Pinleri); her birinin kendi haritası vardır.
-const BMS={bolge:{img:null,ok:false},pinler:{img:null,ok:false}}, bm=v=>BMS[(v&&v.kind)||"bolge"], BLIVE={blocked:false};
+const BMS={bolge:{img:null,ok:false},pinler:{img:null,ok:false},rota:{img:null,ok:false}}, bm=v=>BMS[(v&&v.kind)||"bolge"], BLIVE={blocked:false};
 function bolgeSetMap(im,kind,vid){const B=BMS[kind||"bolge"];if(B.vid&&B.vid!==vid)B.vid.el.pause();B.img=im;B.vid=vid||null;B.ok=true;sdraw();thumbs()}
 Object.keys(BMS).forEach(kind=>{const im=new Image();im.onload=()=>{if(!BMS[kind].ok)bolgeSetMap(im,kind)};
   let saved=null;try{saved=localStorage.getItem("svs:"+kind+":map")}catch(e){} im.src=saved||SAMPLE});
 const newPin=(n,pt)=>({name:"YER "+n,color:"#e54c01",pts:pt?[pt]:[],fill:false,dot:false,pin:true,label:true});
 const newRegion=(n,c)=>({name:"BÖLGE "+n,color:c||"#e54c01",pts:[],fill:true,dot:true,pin:false,label:true});
-const liveInit=kind=>({regions:kind==="pinler"?[]:[newRegion(1)],active:0,style:"voyager",view:{cx:.5804,cy:.3739,scale:256*8192*2}});
+const liveInit=kind=>({regions:kind==="pinler"||kind==="rota"?[]:[newRegion(1)],active:0,style:"voyager",view:{cx:.5804,cy:.3739,scale:256*8192*2}});
 const bFix=v=>{if(!v.mode)v.mode="image";if(!v.live||!v.live.view)v.live=liveInit(v.kind);return v};
 const bR=v=>bFix(v).mode==="live"?v.live:v; // etkin bölge kümesi: görsel modunda v, canlı haritada v.live
 const pinInit=()=>({kind:"pinler",opacity:35,dim:0,pinScale:130,active:0,mode:"image",live:liveInit("pinler"),regions:[
@@ -1249,10 +1249,8 @@ function bolgePaint(g,W,H,k,v,e){
   if(editing)R.regions.forEach((r,i)=>{const on=i===R.active; g.save(); g.fillStyle=on?"#fff":"rgba(255,255,255,.6)"; g.strokeStyle="#111"; g.lineWidth=3*k;
     r.pts.map(T.C).forEach(q=>{g.beginPath();g.arc(q[0],q[1],(on?10:7)*k,0,7);g.fill();g.stroke()}); g.restore()});
 }
-function bolgeForm(box,tp){
-  const v=ST.vals, mk=(tag,props)=>Object.assign(document.createElement(tag),props||{}), save=()=>{store.set(tp.id,v);sdraw();thumbs()}, rebuild=()=>{store.set(tp.id,v);openTpl(tp);thumbs()};
-  const R=bR(v), live=v.mode==="live", pinMode=v.kind==="pinler";
-  if(R.active>=R.regions.length)R.active=Math.max(0,R.regions.length-1);
+function bolgeBase(box,tp,v,mk,save,rebuild){ // harita zemini: kendi görselim / canlı harita, arama, stil, görsel ya da video yükleme
+  const live=v.mode==="live";
   const seg=mk("div",{className:"seg"}); [["image","Kendi görselim"],["live","Canlı harita"]].forEach(([m,l])=>{const bt=mk("button",{textContent:l,id:"f_bolge_mode_"+m});bt.setAttribute("aria-pressed",v.mode===m);bt.onclick=()=>{v.mode=m;rebuild()};seg.appendChild(bt)}); box.appendChild(seg);
   if(live){
     const sl=mk("label",{textContent:"Şehir ya da semt ara"}), sr=mk("span",{className:"search"}), si=mk("input",{type:"text",id:"f_bolge_q",placeholder:"örn. Split eski şehir"}), sb=mk("button",{textContent:"Bul"}), sn=mk("span",{className:"small"});
@@ -1272,11 +1270,17 @@ function bolgeForm(box,tp){
   let hasSaved=false; try{hasSaved=!!localStorage.getItem("svs:"+tp.id+":map")}catch(e){} note.textContent=bm(v).vid?"Kendi videon kullanılıyor (sayfayı yenilersen yeniden seçmen gerekir).":hasSaved?"Kendi haritan kullanılıyor.":"Örnek harita kullanılıyor.";
   const keepPins=(w,h)=>{const B=bm(v), ow=B.ok?(B.vid?B.vid.w:(B.img.naturalWidth||B.img.width)):0, oh=B.ok?(B.vid?B.vid.h:(B.img.naturalHeight||B.img.height)):0; return ow&&Math.abs(w/h-ow/oh)<.02}; // en-boy oranı aynıysa pinler yerinde kalır
   mi.onchange=()=>{const f=mi.files[0]; if(!f)return; note.textContent="Yükleniyor…";
-    if(f.type.startsWith("video")||/\.(mp4|mov|m4v|webm)$/i.test(f.name)){const key="map"+Date.now(); mediaFromVideoFile(f,key,()=>{const o=MEDIA.get(key), keep=keepPins(o.w,o.h); bolgeSetMap(o.el,tp.id,o); if(!keep){v.regions=pinMode?[]:[newRegion(1)]; v.active=0} rebuild()},msg=>{note.textContent=msg}); return}
+    if(f.type.startsWith("video")||/\.(mp4|mov|m4v|webm)$/i.test(f.name)){const key="map"+Date.now(); mediaFromVideoFile(f,key,()=>{const o=MEDIA.get(key), keep=keepPins(o.w,o.h); bolgeSetMap(o.el,tp.id,o); if(!keep){v.regions=v.kind&&v.kind!=="bolge"?[]:[newRegion(1)]; if(v.kind==="rota")v.legs=[]; v.active=0} rebuild()},msg=>{note.textContent=msg}); return}
     fileToDrawable(f,3840).then(c=>{const keep=keepPins(c.width,c.height); bolgeSetMap(c,tp.id);
       try{const s=document.createElement("canvas"),r=Math.min(1,1920/Math.max(c.width,c.height));s.width=Math.round(c.width*r);s.height=Math.round(c.height*r);s.getContext("2d").drawImage(c,0,0,s.width,s.height);localStorage.setItem("svs:"+tp.id+":map",s.toDataURL("image/jpeg",.82))}catch(e){}
-      if(!keep){v.regions=pinMode?[]:[newRegion(1)]; v.active=0} rebuild()},()=>{note.textContent=BADIMG})};
+      if(!keep){v.regions=v.kind&&v.kind!=="bolge"?[]:[newRegion(1)]; if(v.kind==="rota")v.legs=[]; v.active=0} rebuild()},()=>{note.textContent=BADIMG})};
   ml.append(mi,note); if(!live)box.appendChild(ml);
+}
+function bolgeForm(box,tp){
+  const v=ST.vals, mk=(tag,props)=>Object.assign(document.createElement(tag),props||{}), save=()=>{store.set(tp.id,v);sdraw();thumbs()}, rebuild=()=>{store.set(tp.id,v);openTpl(tp);thumbs()};
+  const R=bR(v), live=v.mode==="live", pinMode=v.kind==="pinler";
+  if(R.active>=R.regions.length)R.active=Math.max(0,R.regions.length-1);
+  bolgeBase(box,tp,v,mk,save,rebuild);
   (pinMode?[["pinScale","Pin boyutu",50,250,"%"],["dim","Haritayı karart",0,70,"%"]]:[["opacity","Alan opaklığı",5,90,"%"],["dim","Haritayı karart",0,70,"%"]]).forEach(([key,l,min,max,unit])=>{
     const lab=mk("label"), cap=mk("span"), r=mk("input",{type:"range",id:"f_bolge_"+key,min,max,step:1,value:v[key]==null?100:v[key]}); const show=()=>{cap.textContent=l+": "+r.value+unit}; show();
     r.oninput=()=>{v[key]=+r.value;show();save()}; lab.append(cap,r); lab.className="rangelab"; box.appendChild(lab)});
@@ -1314,6 +1318,182 @@ function bolgeForm(box,tp){
   cv2.addEventListener("pointercancel",()=>{d=null});
   cv2.addEventListener("wheel",e=>{if(!on()||ST.vals.mode!=="live")return; e.preventDefault(); const [x,y]=pos2(e), T=TT(), w=T.inv(x,y), vw=ST.vals.live.view;
     vw.scale=Math.max(256*8,Math.min(256*Math.pow(2,19)*2,vw.scale*Math.exp(-e.deltaY*.0015))); const s=vw.scale*cv2.width/1920; vw.cx=w[0]-(x-cv2.width/2)/s; vw.cy=w[1]-(y-cv2.height/2)/s; store.set(ST.tpl.id,ST.vals); sdraw()},{passive:false});
+}
+
+/* --- gezi rotası: haritada duraklı rota. Her bacağın kendi ulaşım tipi var; canlı haritada yollar otomatik çıkar --- */
+const rotaInit=()=>({kind:"rota",mode:"image",dim:0,pinScale:110,lineW:8,lineColor:"#000000",pinMark:"num",legLabel:true,veh:false,follow:false,legSecs:2.4,holdSecs:.7,
+  live:{regions:[],legs:[],active:0,style:"voyager",view:{cx:.5804,cy:.3739,scale:256*8192*2}},
+  regions:[["OTEL",.16,.72],["ALEXANDER NEVSKY KATEDRALİ",.751,.242],["NIGULISTE MÜZESİ",.319,.2],["KOHTUOTSA SEYİR TERASI",.223,.821]].map((r,i)=>Object.assign(newPin(i+1,[r[1],r[2]]),{name:r[0],icon:i?"gezi":"otel"})),
+  legs:[{mode:"walk",via:[[.45,.55]]},{mode:"taxi",via:[]},{mode:"walk",via:[]}]});
+const legFix=R=>{R.legs=Array.isArray(R.legs)?R.legs:[]; const n=Math.max(0,R.regions.length-1); while(R.legs.length<n)R.legs.push({mode:(R.legs[R.legs.length-1]||{}).mode||"walk",via:[]}); R.legs.length=n; return R};
+const rRef=(R,i)=>{const r=R.regions[i]; return r&&r.ref!=null&&R.regions[r.ref]&&R.regions[r.ref].ref==null&&r.ref!==i?r.ref:null}; // daha önceki bir durağa dönüş
+const sPt=(R,i)=>{const j=rRef(R,i), r=R.regions[j==null?i:j]; return r&&r.pts[0]};
+function rotaReindex(R,map){R.regions.forEach((r,i)=>{if(r.ref==null)return; const n=map(r.ref); if(n==null||n===i){r.pts=r._p?[r._p]:r.pts; if(r._n!=null)r.name=r._n; delete r.ref} else r.ref=n})}
+const rotaMd=leg=>MODES.find(m=>m.id===(leg&&leg.mode))||MODES[0];
+function rotaTimes(v){
+  const n=bR(v).regions.length, L=Math.max(.6,+v.legSecs||2.4), Hd=Math.max(0,v.holdSecs==null?.7:+v.holdSecs), s=[], drop=[.5];
+  for(let i=0;i<n-1;i++){s.push(.95+i*(L+Hd)); drop.push(s[i]+L*.9)}
+  return {L,Hd,s,drop,D:n<2?3:s[n-2]+L+Hd+1.6};
+}
+function liveTiles(g,W,H,k,style,vw){ // canlı harita karolarını verilen görünüme göre çizer
+  const s=vw.scale*W/1920, st=tileSt(style), z=Math.max(1,Math.min(19,Math.round(Math.log2(s/st.px)))), n=1<<z, ts=s/n;
+  const x0=Math.floor((vw.cx-W/2/s)*n), x1=Math.floor((vw.cx+W/2/s)*n), y0=Math.max(0,Math.floor((vw.cy-H/2/s)*n)), y1=Math.min(n-1,Math.floor((vw.cy+H/2/s)*n));
+  for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){const t=btile(style,z,((x%n)+n)%n,y); if(t.ok)g.drawImage(t,Math.floor((x/n-vw.cx)*s+W/2),Math.floor((y/n-vw.cy)*s+H/2),Math.ceil(ts)+1,Math.ceil(ts)+1)}
+  g.font=Fn(400,16*k); g.textAlign="right"; g.textBaseline="alphabetic"; const tw=g.measureText(st.a).width;
+  g.fillStyle="rgba(255,255,255,.75)"; g.fillRect(W-tw-16*k,H-26*k,tw+16*k,26*k); g.fillStyle="#333"; g.fillText(st.a,W-8*k,H-8*k);
+}
+function legScreen(T,R,i){ // bir bacağın ekran noktaları
+  const a=sPt(R,i), b=sPt(R,i+1); if(!a||!b)return null; const leg=R.legs[i]||{via:[]}, md=rotaMd(leg);
+  if(T.live&&leg.geom&&leg.geom.length>1)return [T.C(a),...leg.geom.map(T.C),T.C(b)];
+  if(md.arc&&!(leg.via||[]).length){const A=T.C(a), B=T.C(b), dx=B[0]-A[0], dy=B[1]-A[1], c=[(A[0]+B[0])/2+dy*.22,(A[1]+B[1])/2-dx*.22], out=[];
+    for(let q=0;q<=48;q++){const t=q/48,u=1-t; out.push([u*u*A[0]+2*u*t*c[0]+t*t*B[0],u*u*A[1]+2*u*t*c[1]+t*t*B[1]])} return out}
+  return [a,...(leg.via||[]),b].map(T.C);
+}
+const polyLen=sp=>{let L=0; for(let i=1;i<sp.length;i++)L+=Math.hypot(sp[i][0]-sp[i-1][0],sp[i][1]-sp[i-1][1]); return L};
+function polyAt(sp,d){let a=0; for(let i=1;i<sp.length;i++){const l=Math.hypot(sp[i][0]-sp[i-1][0],sp[i][1]-sp[i-1][1]); if(a+l>=d&&l>0){const f=(d-a)/l; return [sp[i-1][0]+(sp[i][0]-sp[i-1][0])*f,sp[i-1][1]+(sp[i][1]-sp[i-1][1])*f]} a+=l} return sp[sp.length-1]}
+function rotaCam(v,T,R,W,H,t,tm){ // kamera: genel görünüm ya da o anki bacağa yakın plan
+  const ov={x:W/2,y:H/2,z:1}; if(!v.follow||!tm.s.length)return ov;
+  const fr=i=>{const sp=legScreen(T,R,i); if(!sp)return ov; let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; sp.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])});
+    const z=Math.max(1,Math.min(3.2,W*.55/Math.max(1,x1-x0),H*.5/Math.max(1,y1-y0))); return {x:(x0+x1)/2,y:(y0+y1)/2+H*.03/z,z}};
+  const keys=[{t:0,f:ov}]; tm.s.forEach((s,i)=>keys.push({t:s-.35,f:fr(i)})); keys.push({t:tm.s[tm.s.length-1]+tm.L+tm.Hd*.5,f:ov});
+  let j=0; while(j+1<keys.length&&t>=keys[j+1].t)j++; const cur=keys[j], prv=keys[Math.max(0,j-1)].f, q=easeInOut(cl((t-cur.t)/.85)), A=j?prv:cur.f, B=cur.f;
+  const z=Math.exp(Math.log(A.z)+(Math.log(B.z)-Math.log(A.z))*q); let x=A.x+(B.x-A.x)*q, y=A.y+(B.y-A.y)*q;
+  if(!T.live&&T.iw){const hw=W/2/z, hh=H/2/z, x0=T.ox, x1=T.ox+T.iw*T.s, y0=T.oy, y1=T.oy+T.ih*T.s; x=Math.max(x0+hw,Math.min(x1-hw,x)); y=Math.max(y0+hh,Math.min(y1-hh,y))} // kendi görselinde kamera görselin dışına taşmaz
+  return {x,y,z};
+}
+function camT(T,cam,W,H){ // temel dönüşümün üstüne kamera (merkez ve yakınlık)
+  const z=cam.z; return {...T,s:T.s*z,C:p=>{const c=T.C(p);return [(c[0]-cam.x)*z+W/2,(c[1]-cam.y)*z+H/2]},inv:(x,y)=>T.inv((x-W/2)/z+cam.x,(y-H/2)/z+cam.y),cam};
+}
+function rotaPaint(g,W,H,k,v,e){
+  const R=legFix(bR(v)), T0=bolgeT(W,H,v), tm=rotaTimes(v), editing=g===g2&&ST.t==null&&!ST.playing&&!ST.recording, t=editing?tm.D:e.t;
+  const cam=editing?{x:W/2,y:H/2,z:1}:rotaCam(v,T0,R,W,H,t,tm), T=camT(T0,cam,W,H), acc=e.accent, lc=v.lineColor||"#000000", lw=(+v.lineW||8)*k;
+  g.fillStyle="#e9e5dd"; g.fillRect(0,0,W,H);
+  if(T0.live){const vw=v.live.view, c=T0.inv(cam.x,cam.y); liveTiles(g,W,H,k,v.live.style,{cx:c[0],cy:c[1],scale:vw.scale*cam.z})}
+  else if(bm(v).ok){if(bm(v).vid)syncVideo(bm(v).vid,e.t,g); g.imageSmoothingQuality="high"; g.drawImage(bm(v).img,(T0.ox-cam.x)*cam.z+W/2,(T0.oy-cam.y)*cam.z+H/2,T0.iw*T0.s*cam.z,T0.ih*T0.s*cam.z)}
+  if(v.dim>0){g.fillStyle=`rgba(0,0,0,${(v.dim/100*easeOut(cl(t/.5))).toFixed(3)})`;g.fillRect(0,0,W,H)}
+  const legs=R.legs.map((leg,i)=>{const sp=legScreen(T,R,i); return sp&&{i,leg,sp,len:polyLen(sp),md:rotaMd(leg),pr:cl((t-tm.s[i])/tm.L)}}).filter(Boolean);
+  // çizgiler: önce beyaz kenar, üstüne renkli çizgi; yürüyüş noktalı çizilir
+  legs.forEach(o=>{if(o.pr<=0||o.len<=0)return; const d=o.len*easeInOut(o.pr), sty=o.leg.line||"dash";
+    const trace=()=>{g.beginPath(); g.moveTo(o.sp[0][0],o.sp[0][1]); let a=0; for(let i=1;i<o.sp.length;i++){const l=Math.hypot(o.sp[i][0]-o.sp[i-1][0],o.sp[i][1]-o.sp[i-1][1]); if(a+l>=d){const p=polyAt(o.sp,d); g.lineTo(p[0],p[1]); break} g.lineTo(o.sp[i][0],o.sp[i][1]); a+=l}};
+    g.save(); g.lineJoin="round"; g.lineCap="round";
+    g.strokeStyle=o.leg.color||lc; g.lineWidth=lw; g.lineCap=sty==="dot"?"round":"butt"; g.setLineDash(sty==="dot"?[0,lw*2]:sty==="dash"?[lw*1.7,lw*1.5]:[]); trace(); g.stroke(); g.setLineDash([]);
+    const q=lw*1.5, a0=Math.atan2(o.sp[1][1]-o.sp[0][1],o.sp[1][0]-o.sp[0][0]); g.fillStyle=o.leg.color||lc; g.translate(o.sp[0][0],o.sp[0][1]); g.rotate(a0); g.fillRect(-q,-q,q*2,q*2); g.restore(); // Ulaşım'daki gibi başlangıçta kare
+    o.head=polyAt(o.sp,d); const p0=polyAt(o.sp,Math.max(0,d-40*k)), p1=polyAt(o.sp,Math.min(o.len,d+40*k)); o.dx=p1[0]-p0[0]});
+  // bacak etiketi: araç ikonu ve süre, çizginin ortasında
+  if(v.legLabel!==false)legs.forEach(o=>{const txt=(o.leg.lbl||o.leg.dur||"").trim(); if(!txt||o.pr<1)return; const p=easeOut(cl((t-tm.s[o.i]-tm.L)/.4)); if(p<=0)return;
+    const m=polyAt(o.sp,o.len/2), ic=iconImgs[o.md.i], fs=24*k, ih=40*k; g.save(); g.font=Fn(700,fs); const tw=g.measureText(txt).width, iw=ic&&ic.ok?ih*ic.naturalWidth/ic.naturalHeight:0, bw=iw+(iw?10*k:0)+tw+28*k, bh=52*k;
+    g.globalAlpha*=p; g.translate(m[0],m[1]-bh*.9); g.scale(.85+.15*p,.85+.15*p); g.shadowColor="rgba(0,0,0,.22)"; g.shadowBlur=10*k; g.shadowOffsetY=3*k; g.fillStyle="#fff"; rr(g,-bw/2,-bh/2,bw,bh,bh/2); g.fill(); g.shadowColor="transparent";
+    let x=-bw/2+14*k; if(iw){g.drawImage(ic,x,-ih/2,iw,ih); x+=iw+10*k} g.fillStyle=acc; g.textBaseline="middle"; g.textAlign="left"; g.fillText(txt,x,1*k); g.restore()});
+  // araç: çizginin ucunda ilerler, gittiği yöne bakar
+  if(v.veh!==true)legs.forEach(o=>{if(!(o.pr>0&&o.pr<1)||!o.head)return; // Ulaşım'daki kalın turuncu ok; yönü son adımların ortalamasından
+    const hs=Math.max(lw*3.2,34*k), d=o.len*easeInOut(o.pr), p0=polyAt(o.sp,Math.max(0,d-hs*1.6)), an=Math.atan2(o.head[1]-p0[1],o.head[0]-p0[0]);
+    g.save(); g.globalAlpha*=cl(o.pr*12)*cl((1-o.pr)*14); g.translate(o.head[0],o.head[1]); g.rotate(an); g.beginPath(); g.moveTo(hs*.55,0); g.lineTo(-hs*.75,-hs*.7); g.lineTo(-hs*.42,0); g.lineTo(-hs*.75,hs*.7); g.closePath();
+    g.shadowColor="rgba(0,0,0,.3)"; g.shadowBlur=10*k; g.shadowOffsetY=3*k; g.lineJoin="round"; g.lineWidth=Math.max(3,hs*.14); g.strokeStyle="#fff"; g.stroke(); g.shadowColor="transparent"; g.fillStyle=acc; g.fill(); g.restore()});
+  if(v.veh===true)legs.forEach(o=>{if(!(o.pr>0&&o.pr<1)||!o.head)return; const ic=iconImgs[o.md.i]; if(!ic||!ic.ok)return; const bh=92*k, r=Math.min(bh*1.25/ic.naturalWidth,bh/ic.naturalHeight), iw=ic.naturalWidth*r, ih=ic.naturalHeight*r;
+    const face=o.md.f==null?-1:o.md.f, right=o.dx>=0, flip=face!==0&&right!==(face>0); g.save(); g.globalAlpha*=cl(o.pr*10)*cl((1-o.pr)*12); g.translate(o.head[0],o.head[1]); if(flip)g.scale(-1,1);
+    g.shadowColor="rgba(0,0,0,.3)"; g.shadowBlur=12*k; g.shadowOffsetY=5*k; g.imageSmoothingQuality="high"; g.drawImage(ic,-iw/2,-ih*.62,iw,ih); g.restore()});
+  // duraklar: pin düşer, başında sıra numarası ya da ikon, altında adı
+  const pk=(+v.pinScale||100)/100;
+  R.regions.forEach((r,i)=>{if(rRef(R,i)!=null)return; const pt=r.pts[0]; if(!pt)return; const c=T.C(pt); let pp=easeOutBack(cl((t-tm.drop[i])/.45)); if(pp<=0)return;
+    R.regions.forEach((x,j)=>{if(rRef(R,j)===i){const q=(t-tm.drop[j])/.5; if(q>0&&q<1)pp*=1+.22*Math.sin(q*Math.PI)}}); // aynı yere dönülünce pin bir kez zıplar
+    const col=r.color||acc, im=tinted(0,col), pi=pinImgs[0];
+    if(im){const h=104*k*pk, w=h*im.width/im.height, hx=(pi.hx-pi.tx)*w, hy=(pi.hy-pi.ty)*h; g.save(); g.translate(c[0],c[1]); g.scale(pp,pp); g.shadowColor="rgba(0,0,0,.3)"; g.shadowBlur=14*k; g.shadowOffsetY=4*k;
+      g.drawImage(im,-pi.tx*w,-pi.ty*h,w,h); g.shadowColor="transparent"; g.fillStyle="#fff"; g.beginPath(); g.ellipse(hx,hy,w*.3,h*.215,0,0,7); g.fill();
+      if(v.pinMark==="num"){g.fillStyle=col; g.font=Fn(800,h*.26); g.textAlign="center"; g.textBaseline="middle"; g.fillText(String(i+1),hx,hy+h*.01)}
+      else if(v.pinMark==="icon"){const P=KF_PATH[r.icon||"pin"]||KF_PATH.pin, sz=h*.3; g.save(); g.translate(hx-sz/2,hy-sz/2); g.scale(sz/24,sz/24); g.fillStyle=col; g.fill(P); g.restore()}
+      g.restore()}
+    if(r.label!==false&&r.name){const pl=cl((t-tm.drop[i]-.15)/.35); if(pl<=0)return; g.save(); g.globalAlpha*=pl; g.font=Fn(700,24*k*Math.max(.8,pk)); g.textAlign="center"; g.textBaseline="middle";
+      const tw=g.measureText(r.name).width, bw=tw+30*k, bh=46*k*Math.max(.8,pk), bx=Math.max(8*k,Math.min(W-bw-8*k,c[0]-bw/2)), by=c[1]+14*k;
+      g.shadowColor="rgba(0,0,0,.2)"; g.shadowBlur=10*k; g.shadowOffsetY=3*k; g.fillStyle="#fff"; g.fillRect(bx,by,bw,bh); g.shadowColor="transparent"; g.fillStyle=col; g.fillText(r.name,bx+bw/2,by+bh/2+1*k); g.restore()}});
+  if(editing){g.save(); g.strokeStyle="#111"; g.lineWidth=3*k;
+    R.legs.forEach((leg,i)=>(leg.via||[]).forEach(p=>{const q=T.C(p); g.fillStyle=R.viaLeg===i?"#ffd400":"rgba(255,255,255,.75)"; g.beginPath(); g.arc(q[0],q[1],7*k,0,7); g.fill(); g.stroke()}));
+    R.regions.forEach(r=>{if(!r.pts[0])return; const q=T.C(r.pts[0]); g.fillStyle="#fff"; g.beginPath(); g.arc(q[0],q[1],9*k,0,7); g.fill(); g.stroke()}); g.restore()}
+}
+async function rotaRoute(v){ // canlı haritada yol izleyen bacakları servisten hesaplar; değişmeyen bacak yeniden sorulmaz
+  if(bFix(v).mode!=="live")return; const R=legFix(v.live); let changed=false;
+  for(let i=0;i<R.legs.length;i++){const leg=R.legs[i], md=rotaMd(leg), a=sPt(R,i), b=sPt(R,i+1); if(!a||!b)continue;
+    if(!md.prof){if(leg.geom){leg.geom=null;leg.key=null;changed=true} continue}
+    const key=JSON.stringify([leg.mode,a,leg.via||[],b]); if(leg.key===key&&leg.geom)continue;
+    const co=[a,...(leg.via||[]),b].map(p=>{const l=w2ll(p);return l[1].toFixed(6)+","+l[0].toFixed(6)}).join(";");
+    try{const j=await (await fetch(`https://routing.openstreetmap.de/routed-${md.prof}/route/v1/driving/${co}?overview=full&geometries=geojson`)).json();
+      if(j.code!=="Ok"||!j.routes.length)throw 0; const rt=j.routes[0]; let gm=rt.geometry.coordinates.map(c=>ll2w(c[1],c[0])); const st=Math.ceil(gm.length/400); if(st>1)gm=gm.filter((_,q)=>q%st===0||q===gm.length-1);
+      leg.geom=gm; leg.key=key; leg.dur=fmtDur(rt.duration).replace(" Dakika"," dk").replace(" Saat"," sa"); changed=true}
+    catch(e){if(leg.geom){leg.geom=null;changed=true} leg.key=null}}
+  if(changed&&ST.tpl&&ST.tpl.id==="rota"){store.set("rota",ST.vals); R.legs.forEach((leg,i)=>{const el=$("f_rota_leg"+i+"_lbl"); if(el)el.placeholder=leg.dur||"örn. 12 dk"}); sdraw(); thumbs()}
+}
+function rotaFitLive(v){const R=v.live, ps=R.regions.map(r=>r.pts[0]).filter(Boolean); if(!ps.length)return; let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9; ps.forEach(p=>{x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);y0=Math.min(y0,p[1]);y1=Math.max(y1,p[1])});
+  const vw=v.live.view; vw.cx=(x0+x1)/2; vw.cy=(y0+y1)/2; vw.scale=Math.min(256*Math.pow(2,17)*2,1920*.62/Math.max(1e-7,x1-x0),1080*.55/Math.max(1e-7,y1-y0))}
+function rotaForm(box,tp){
+  const v=ST.vals, mk=(tag,props)=>Object.assign(document.createElement(tag),props||{}), save=()=>{store.set(tp.id,v);sdraw();thumbs()}, rebuild=()=>{store.set(tp.id,v);openTpl(tp);thumbs()}, R=legFix(bR(v)), live=v.mode==="live";
+  bolgeBase(box,tp,v,mk,save,rebuild); if(live)rotaRoute(v);
+  if(live){const fb=mk("button",{textContent:"Haritayı duraklara sığdır",id:"f_rota_fit"}); fb.onclick=()=>{rotaFitLive(v);save()}; box.appendChild(fb)}
+  const sl=(key,l,min,max,d,unit,step)=>{const lab=mk("label",{className:"rangelab"}), cap=mk("span"), r=mk("input",{type:"range",id:"f_rota_"+key,min,max,step:step||1,value:v[key]==null?d:v[key]}); const show=()=>{cap.textContent=l+": "+r.value+unit}; show(); r.oninput=()=>{v[key]=+r.value;show();save()}; lab.append(cap,r); return lab};
+  const ck=(key,l,d)=>{const lab=mk("label",{className:"check"}), cb=mk("input",{type:"checkbox",id:"f_rota_"+key,checked:v[key]==null?d:!!v[key]}); cb.onchange=()=>{v[key]=cb.checked;save()}; lab.append(cb,document.createTextNode(" "+l)); return lab};
+  const cks=mk("div",{className:"seg"}); cks.append(ck("follow","Kamera her bacağı takip etsin",false),ck("veh","Ok yerine çizginin ucunda araç ilerlesin",false),ck("legLabel","Bacaklarda süre etiketi",true)); box.appendChild(cks);
+  { const lab=mk("label",{textContent:"Pinin içinde"}), s=mk("select",{id:"f_rota_pinMark"}); [["num","Sıra numarası (1, 2, 3)"],["icon","Yer türü ikonu"],["none","Boş"]].forEach(o=>s.add(new Option(o[1],o[0]))); s.value=v.pinMark||"num"; s.onchange=()=>{v.pinMark=s.value;rebuild()}; lab.appendChild(s); box.appendChild(lab) }
+  { const row=mk("div",{className:"row"}), cl2=mk("label",{textContent:"Çizgi rengi"}), ci=mk("input",{type:"color",id:"f_rota_lineColor",value:v.lineColor||"#000000"}); ci.oninput=()=>{v.lineColor=ci.value;save()}; cl2.appendChild(ci); row.append(cl2); box.appendChild(row) }
+  [sl("lineW","Çizgi kalınlığı",2,30,8," px"),sl("pinScale","Pin boyutu",50,220,110,"%"),sl("dim","Haritayı karart",0,70,0,"%"),sl("legSecs","Her bacağın çizilme süresi",.8,8,2.4," sn",.1),sl("holdSecs","Durakta bekleme",0,4,.7," sn",.1)].forEach(x=>box.appendChild(x));
+  box.appendChild(mk("p",{className:"small",textContent:(live?"Haritayı sürükleyerek kaydır, tekerlekle yakınlaştır. ":"")+"Haritaya tıkladığın her yere yeni durak eklenir; durakları sürükleyerek taşıyabilirsin. Çizgiyi istediğin yerinden tutup çekerek yola göre esnetebilirsin; her çekiş bir ara nokta bırakır, ara noktaya tıklarsan silinir. İstersen bir bacakta “Ara nokta ekle”ye basıp haritaya sırayla tıklayarak da çizebilirsin."+(live?" Yürüyüş, bisiklet, taksi ve otobüste yol otomatik bulunur.":"")}));
+  const modeOpts=sel=>{const seen={}; MODES.forEach(m=>{const l=m.name+(seen[m.name]?" "+(++seen[m.name]):""); seen[m.name]=seen[m.name]||1; sel.add(new Option(l,m.id))})};
+  R.regions.forEach((r,i)=>{
+    const wrap=mk("div",{className:"scene"}), head=mk("div",{className:"scenehead"}), rf=rRef(R,i); head.appendChild(mk("strong",{textContent:"Durak "+(i+1)+(rf!=null?` (Durak ${rf+1}’e dönüş)`:"")}));
+    const up=mk("button",{textContent:"↑"}), dn=mk("button",{textContent:"↓"}), del=mk("button",{textContent:"Sil"}); up.setAttribute("aria-label","Durak "+(i+1)+" yukarı"); dn.setAttribute("aria-label","Durak "+(i+1)+" aşağı"); del.setAttribute("aria-label","Durak "+(i+1)+" sil");
+    up.disabled=i===0; dn.disabled=i===R.regions.length-1; const swap=j=>{const a=R.regions[i]; R.regions[i]=R.regions[j]; R.regions[j]=a; rotaReindex(R,x=>x===i?j:x===j?i:x); R.legs.forEach(l=>{l.key=null}); rebuild(); rotaRoute(v)};
+    up.onclick=()=>swap(i-1); dn.onclick=()=>swap(i+1); del.onclick=()=>{const keep=R.regions[i].pts[0]; const nm=R.regions[i].name; R.regions.forEach(r=>{if(r.ref===i){r._p=keep;r._n=nm}}); R.regions.splice(i,1); rotaReindex(R,x=>x===i?null:x>i?x-1:x); R.regions.forEach(r=>{delete r._p;delete r._n}); R.legs.splice(Math.min(i,R.legs.length-1),1); R.legs.forEach(l=>{l.key=null}); rebuild(); rotaRoute(v)};
+    head.append(up,dn,del); wrap.appendChild(head);
+    if(i>0){const yl=mk("label",{textContent:"Yer"}), ys=mk("select",{id:`f_rota_${i}_ref`}); ys.add(new Option("Yeni bir yer","")); R.regions.forEach((x,j)=>{if(j!==i&&rRef(R,j)==null)ys.add(new Option(`Durak ${j+1}’e geri dön (${x.name||""})`,String(j)))}); ys.value=rf==null?"":String(rf);
+      ys.onchange=()=>{if(ys.value===""){r.pts=[sPt(R,i)||r.pts[0]].filter(Boolean); delete r.ref} else {r.ref=+ys.value; r.pts=[]} R.legs.forEach(l=>{l.key=null}); rebuild(); rotaRoute(v)}; yl.appendChild(ys); wrap.appendChild(yl)}
+    if(rf!=null){box.appendChild(wrap)} else {
+    const row=mk("div",{className:"row"}), nl=mk("label",{textContent:"Yer adı"}), ni=mk("input",{type:"text",id:`f_rota_${i}_name`,value:r.name}); ni.oninput=()=>{r.name=ni.value;save()}; nl.appendChild(ni);
+    if(live){const fb=mk("button",{textContent:"Haritada bul"}), note=mk("span",{className:"small"}); fb.onclick=async()=>{const q=ni.value.trim(); if(!q)return; note.textContent="Aranıyor…";
+        try{const j=await (await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=tr&q="+encodeURIComponent(q))).json(); if(!j.length){note.textContent="Bulunamadı; şehir adını da ekle.";return}
+          r.pts=[ll2w(+j[0].lat,+j[0].lon)]; R.legs.forEach(l=>{l.key=null}); rotaFitLive(v); note.textContent=""; save(); rotaRoute(v)}catch(e){note.textContent="Arama servisine ulaşılamadı; haritaya tıklayarak koyabilirsin."}};
+      nl.append(fb,note)}
+    const cl2=mk("label",{textContent:"Renk"}), ci=mk("input",{type:"color",id:`f_rota_${i}_color`,value:r.color||"#e54c01"}); ci.oninput=()=>{r.color=ci.value;save()}; cl2.appendChild(ci); cl2.style.flex="0 0 auto"; row.append(nl,cl2); wrap.appendChild(row);
+    if(v.pinMark==="icon"){const il=mk("label",{textContent:"Yer türü ikonu"}), is=mk("select",{id:`f_rota_${i}_icon`}); Object.keys(KF_ICON).forEach(id=>is.add(new Option(KF_ICON[id][0],id))); is.value=r.icon||"pin"; is.onchange=()=>{r.icon=is.value;save()}; il.appendChild(is); wrap.appendChild(il)}
+    box.appendChild(wrap)}
+    if(i<R.legs.length){const leg=R.legs[i], lw=mk("div",{className:"scene"}); lw.style.borderStyle="dashed"; lw.appendChild(mk("strong",{textContent:`${i+1} → ${i+2} arası`}));
+      const r2=mk("div",{className:"row"}), ml=mk("label",{textContent:"Ulaşım"}), ms=mk("select",{id:`f_rota_leg${i}_mode`}); modeOpts(ms); ms.value=leg.mode||"walk"; ms.onchange=()=>{leg.mode=ms.value; leg.key=null; leg.geom=null; leg.dur=""; save(); rotaRoute(v)}; ml.appendChild(ms);
+      const ll=mk("label",{textContent:"Çizgi"}), ls=mk("select",{id:`f_rota_leg${i}_line`}); [["","Kesik (varsayılan)"],["solid","Düz"],["dot","Noktalı"]].forEach(o=>ls.add(new Option(o[1],o[0]))); ls.value=leg.line||""; ls.onchange=()=>{leg.line=ls.value;save()}; ll.appendChild(ls);
+      r2.append(ml,ll); lw.appendChild(r2);
+      const tl=mk("label",{textContent:"Etiket (süre ya da not; boşsa canlı haritada hesaplanan süre yazılır)"}), ti=mk("input",{type:"text",id:`f_rota_leg${i}_lbl`,value:leg.lbl||"",placeholder:leg.dur||"örn. 12 dk"}); ti.oninput=()=>{leg.lbl=ti.value;save()}; tl.appendChild(ti); lw.appendChild(tl);
+      const bs=mk("div",{className:"seg"}), av=mk("button",{textContent:R.viaLeg===i?"Ara nokta ekleniyor (bitir)":"Ara nokta ekle",id:`f_rota_leg${i}_via`}), cv=mk("button",{textContent:"Ara noktaları sil"}); av.setAttribute("aria-pressed",R.viaLeg===i);
+      av.onclick=()=>{R.viaLeg=R.viaLeg===i?null:i; rebuild()}; cv.onclick=()=>{leg.via=[]; leg.key=null; rebuild(); rotaRoute(v)}; bs.append(av,cv); lw.appendChild(bs); box.appendChild(lw)}
+  });
+  const ad=mk("button",{textContent:"Durak ekle",id:"f_rota_add"}); ad.onclick=()=>{const T=bolgeT(cv2.width,cv2.height,v), n=R.regions.length, o=((n%5)-2)*.05; R.regions.push(Object.assign(newPin(n+1,T.inv(cv2.width*(.5+o),cv2.height*(.5-o*.6))),{icon:"gezi"})); legFix(R); rebuild(); rotaRoute(v); const el=$("f_rota_"+n+"_name"); if(el){el.focus();el.select()}}; box.appendChild(ad);
+  if(R.regions.length>=2){const bs=mk("div",{className:"seg"}), b1=mk("button",{textContent:"Başlangıca dön",id:"f_rota_back1"}), b2=mk("button",{textContent:"Aynı yoldan geri dön",id:"f_rota_backall"});
+    const n=R.regions.length, last=rRef(R,n-1)==null?n-1:rRef(R,n-1); b1.title=`${n} → 1`; b2.title=`${n} → ${n-1} → … → 1`;
+    b1.onclick=()=>{R.regions.push({name:"",color:"#e54c01",pts:[],ref:rRef(R,0)==null?0:rRef(R,0),label:true,pin:true}); legFix(R); R.legs[R.legs.length-1].mode=R.legs[Math.max(0,R.legs.length-2)].mode; rebuild(); rotaRoute(v)};
+    b2.onclick=()=>{const n0=R.regions.length, src=R.legs.slice(); for(let j=n0-2;j>=0;j--){const base=rRef(R,j)==null?j:rRef(R,j), L=src[j]||{mode:"walk",via:[]}; R.regions.push({name:"",color:"#e54c01",pts:[],ref:base,label:true,pin:true}); R.legs.push({mode:L.mode,line:L.line,lbl:L.lbl,via:(L.via||[]).slice().reverse()})} legFix(R); rebuild(); rotaRoute(v)};
+    bs.append(b1,b2); box.appendChild(bs); box.appendChild(mk("p",{className:"small",textContent:"Dönüş durakları yeni pin eklemez; aynı yerin pini varınca bir kez zıplar. Herhangi bir durağın “Yer” seçeneğinden de daha önceki bir durağa dönüş yapabilirsin."}))}
+}
+{ // gezi rotası: durak ve ara nokta sürükleme, tıklayınca durak ya da ara nokta ekleme, canlı haritada kaydırma ve yakınlaştırma
+  const pos2=e=>{const r=cv2.getBoundingClientRect();return[(e.clientX-r.left)*cv2.width/r.width,(e.clientY-r.top)*cv2.height/r.height]};
+  const on=()=>ST.tpl&&ST.tpl.id==="rota"&&!ST.playing&&!ST.recording, TT=()=>bolgeT(cv2.width,cv2.height,ST.vals); let d=null;
+  cv2.addEventListener("pointerdown",e=>{if(!on())return; ST.t=null; $("scrub2").value=1000; const [x,y]=pos2(e), T=TT(), kk=Math.min(cv2.width,cv2.height)/1080, R=legFix(bR(ST.vals)); let hit=null, best=30*kk;
+    R.regions.forEach((r,ri)=>{if(!r.pts[0])return; const c=T.C(r.pts[0]), dd=Math.hypot(c[0]-x,c[1]-y); if(dd<best){best=dd;hit={s:ri}}});
+    R.legs.forEach((l,li)=>(l.via||[]).forEach((p,pi)=>{const c=T.C(p), dd=Math.hypot(c[0]-x,c[1]-y); if(dd<best){best=dd;hit={l:li,p:pi}}}));
+    if(!hit){ // çizginin üstünden tutup çekince o noktada yeni ara nokta oluşur ve çizgi esner (Ulaşım'daki gibi)
+      const proj=(sp,q)=>{let bd=1e9,bs=0,acc=0; for(let j=1;j<sp.length;j++){const a=sp[j-1],b=sp[j],dx=b[0]-a[0],dy=b[1]-a[1],L=Math.hypot(dx,dy); if(!L)continue; const u=Math.max(0,Math.min(1,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/(L*L))), px=a[0]+dx*u, py=a[1]+dy*u, dd=Math.hypot(q[0]-px,q[1]-py); if(dd<bd){bd=dd;bs=acc+u*L} acc+=L} return [bd,bs]};
+      let bl=-1, bd=18*kk, bpos=0; R.legs.forEach((l,li)=>{const sp=legScreen(T,R,li); if(!sp)return; const [dd,ps]=proj(sp,[x,y]); if(dd<bd){bd=dd;bl=li;bpos=ps}});
+      if(bl>=0){const leg=R.legs[bl], sp=legScreen(T,R,bl); leg.via=leg.via||[]; const idx=leg.via.filter(p=>proj(sp,T.C(p))[1]<bpos).length; leg.via.splice(idx,0,T.inv(x,y)); leg.key=null; hit={l:bl,p:idx,fresh:true}}}
+    d={x,y,hit,moved:false,live:!!T.live,v0:T.live?{...ST.vals.live.view}:null,s:T.s}; cv2.setPointerCapture(e.pointerId)});
+  cv2.addEventListener("pointermove",e=>{if(!d||!on())return; const [x,y]=pos2(e); if(!d.moved&&Math.hypot(x-d.x,y-d.y)<5)return; d.moved=true; const R=bR(ST.vals);
+    if(d.hit&&d.hit.s!=null){R.regions[d.hit.s].pts=[TT().inv(x,y)];sdraw()}
+    else if(d.hit){R.legs[d.hit.l].via[d.hit.p]=TT().inv(x,y);sdraw()}
+    else if(d.live){const vw=ST.vals.live.view;vw.cx=d.v0.cx-(x-d.x)/d.s;vw.cy=d.v0.cy-(y-d.y)/d.s;sdraw()}});
+  cv2.addEventListener("pointerup",e=>{if(!d||!on()){d=null;return} const [x,y]=pos2(e), v=ST.vals, R=legFix(bR(v)), g=d; d=null;
+    if(g.hit&&g.moved){store.set("rota",v); thumbs(); rotaRoute(v); return}
+    if(g.moved){store.set("rota",v); thumbs(); return}
+    if(g.hit&&g.hit.l!=null){R.legs[g.hit.l].via.splice(g.hit.p,1); R.legs[g.hit.l].key=null; store.set("rota",v); sdraw(); thumbs(); rotaRoute(v); return} // ara noktaya tıklamak onu siler (çizgiye tıklayıp bırakmak da iz bırakmaz)
+    if(g.hit)return;
+    const p=TT().inv(x,y);
+    if(R.viaLeg!=null&&R.legs[R.viaLeg]){const leg=R.legs[R.viaLeg]; leg.via=leg.via||[]; leg.via.push(p); leg.key=null; store.set("rota",v); sdraw(); thumbs(); rotaRoute(v); return}
+    const n=R.regions.length; R.regions.push(Object.assign(newPin(n+1,p),{icon:"gezi"})); legFix(R); store.set("rota",v); openTpl(ST.tpl); thumbs(); rotaRoute(v);
+    const el=$("f_rota_"+n+"_name"); if(el){el.focus();el.select()}});
+  cv2.addEventListener("pointercancel",()=>{d=null});
+  cv2.addEventListener("wheel",e=>{if(!on()||ST.vals.mode!=="live")return; e.preventDefault(); const [x,y]=pos2(e), T=TT(), w=T.inv(x,y), vw=ST.vals.live.view;
+    vw.scale=Math.max(256*8,Math.min(256*Math.pow(2,19)*2,vw.scale*Math.exp(-e.deltaY*.0015))); const s=vw.scale*cv2.width/1920; vw.cx=w[0]-(x-cv2.width/2)/s; vw.cy=w[1]-(y-cv2.height/2)/s; store.set("rota",ST.vals); sdraw()},{passive:false});
 }
 
 /* --- gezi planı: kaymalı yapı + harita üstünde bölgeler ve noktalar --- */
@@ -2404,6 +2584,8 @@ const TPL=[
   engine:"bolge",full:bolgePaint,init:bolgeInit,form:bolgeForm,has:sv=>Array.isArray(sv.regions)},
  {id:"pinler",name:"Harita Pinleri",desc:"Haritada birden fazla yeri pin ve adıyla gösterir; pinler sırayla düşer.",pos:"orta",fields:[],
   engine:"bolge",full:bolgePaint,init:pinInit,form:bolgeForm,has:sv=>sv.kind==="pinler"&&Array.isArray(sv.regions)},
+ {id:"rota",name:"Gezi Rotası",desc:"Duraklı rota: her durak arasında ayrı ulaşım tipi, yol boyunca ilerleyen araç, sırayla düşen numaralı pinler. Canlı harita, kendi görselin ya da videon.",pos:"orta",fields:[],
+  engine:"rota",full:rotaPaint,init:rotaInit,form:rotaForm,has:sv=>sv.kind==="rota"&&Array.isArray(sv.regions),dur:v=>rotaTimes(v).D,rest:v=>rotaTimes(v).D-.05},
  {id:"bilet",name:"Tam Sayfa Bilgi",desc:"Önce bir, iki ya da üç görsel ve başlık gelir, sonra içerik yukarı kayıp açıklama ve ücret satırına dönüşür.",pos:"orta",full:biletPaint,
   dur:v=>biletTimes(v).D+($("exit2").checked?KX:0),rest:v=>biletTimes(v).D-.2,
   fields:[{k:"title",l:"Başlık (satır atlamak için Enter)",t:"area",rows:2,d:"EBS DAY TICKET\nZAANSETREK - WATERLAND"},
@@ -2883,7 +3065,7 @@ const ALLT=[{id:"ulasim",name:"Ulaşım",desc:"İki nokta arasında animasyonlu 
 const SHELVES=[["Section","Videonun hangi bölümünde olduğumuzu gösterir.",["sinema","bolum","sayac","kayma","kolaj"]],
  ["Title","Ekrandaki kişiyi, yeri ya da konuyu tanımlar.",["baslik","daktilo","isim","konum","etiket","ok","balon","vurgu","alinti"]],
  ["Box","İzleyiciye ek bilgi, fiyat ya da tavsiye sunar.",["bilgi","ipucu","fiyat","rozet","qrk","ekstre","kiyas","bilet","liste","tur","konaklama","otel"]],
- ["Map","Konumları ve yolculuk rotalarını görselleştirir.",["ulasim","pinler","bolge","plan"]],
+ ["Map","Konumları ve yolculuk rotalarını görselleştirir.",["ulasim","rota","pinler","bolge","plan"]],
  ["Branding","Kanal kimliğini ve izleyici etkileşimini destekler.",["sosyal","youtube","cagri","baglanti","sponsor","instagram","bitis","kapak"]]];
 const shelfOpen=(()=>{try{return JSON.parse(localStorage.getItem("svs:shelves"))||{}}catch(e){return {}}})();
 {const placed=new Set(SHELVES.flatMap(sh=>sh[2])), rest=ALLT.filter(t=>!placed.has(t.id)).map(t=>t.id); if(rest.length)SHELVES.push(["Diğer","Henüz bir rafa konmamış araçlar.",rest])}
