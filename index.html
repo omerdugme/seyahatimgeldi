@@ -1995,11 +1995,11 @@ function isimPaint(g,k0,v,e,w,h){
 }
 /* --- fiyat etiketi: üstte koyu şeritte ne olduğu, ortada dev fiyat, altta not; fiyat sayarak gelir --- */
 function fiyatGeo(g,k,v){
-  k*=(v.scale==null?100:+v.scale)/100; const label=(v.label||"").trim(), price=(v.price||"").trim(), note=(v.note||"").trim(), pad=40*k, ps=120*k, ls=28*k, ns=30*k;
+  k*=(v.scale==null?100:+v.scale)/100; const label=(v.label||"").trim(), price=(v.price||"").trim(), note=(v.note||"").trim(), pad=40*k, pz=(v.pscale==null?100:+v.pscale)/100, tz=(v.tscale==null?100:+v.tscale)/100, ps=86*k*pz, ls=28*k*tz, ns=30*k*tz; // fiyat ile başlık/not ayrı ölçeklenir
   g.font=Fn(700,ls); const labW=label?spacedW(g,label,ls*.16):0; g.font=Fn(900,ps); const priW=g.measureText(price).width; g.font=Fn(500,ns); const noteW=note?g.measureText(note).width:0;
   const w=Math.min(Math.max(labW,priW,noteW,160*k)+pad*2,Math.max(boxW(v,k)*(v.scale==null?1:100/+v.scale),priW+pad*2)), noteL=note?kWrap(g,note,w-pad*2):[]; // uzun not alt satıra kayar
-  const labH=label?64*k:0, priH=150*k, noteH=noteL.length?(26+noteL.length*36)*k:0;
-  return {k,label,price,note,noteL,pad,ps,ls,ns,labH,priH,noteH,w,h:labH+priH+noteH};
+  const labH=label?64*k*tz:0, priH=112*k*pz, noteH=noteL.length?(26+noteL.length*36)*k*tz:0;
+  return {k,tz,pz,label,price,note,noteL,pad,ps,ls,ns,labH,priH,noteH,w,h:labH+priH+noteH};
 }
 function fiyatPaint(g,k0,v,e,w,h){
   const o=fiyatGeo(g,k0,v), k=o.k; g.textBaseline="middle"; g.textAlign="center";
@@ -2009,8 +2009,8 @@ function fiyatPaint(g,k0,v,e,w,h){
   let txt=o.price; const m=/(\d+)([.,](\d+))?/.exec(o.price);
   if(m&&v.count!==false){const dec=m[3]?m[3].length:0, val=parseFloat(m[1]+(dec?"."+m[3]:"")), cur=val*easeOut(e.R(.35,1.1)), sx=cur.toFixed(dec);
     txt=o.price.slice(0,m.index)+(dec?sx.replace(".",m[2][0]):sx)+o.price.slice(m.index+m[0].length)}
-  const p=easeOut(e.P(.25,.5)); g.save(); g.globalAlpha*=p; g.fillStyle="#fff"; g.font=Fn(900,o.ps); g.fillText(txt,w/2,o.labH+o.priH/2+6*k); g.restore();
-  if(o.noteL.length){const p2=easeOut(e.P(.9,.5)); g.fillStyle="#fff"; g.fillRect(0,h-o.noteH,w,o.noteH); g.save(); g.globalAlpha*=p2; g.fillStyle="#232323"; g.font=Fn(500,o.ns); o.noteL.forEach((l,j)=>g.fillText(l,w/2,h-o.noteH+(31+j*36)*k)); g.restore()}
+  const p=easeOut(e.P(.25,.5)); g.save(); g.globalAlpha*=p; g.fillStyle="#fff"; g.font=Fn(900,o.ps); g.fillText(txt,w/2,o.labH+o.priH/2+4*k*o.pz); g.restore();
+  if(o.noteL.length){const p2=easeOut(e.P(.9,.5)); g.fillStyle="#fff"; g.fillRect(0,h-o.noteH,w,o.noteH); g.save(); g.globalAlpha*=p2; g.fillStyle="#232323"; g.font=Fn(500,o.ns); o.noteL.forEach((l,j)=>g.fillText(l,w/2,h-o.noteH+(31+j*36)*k*o.tz)); g.restore()}
 }
 /* --- ipucu kartı: solda turuncu şerit, üstte ikon ve etiket, altında metin --- */
 const TIP_KINDS={ipucu:"İPUCU",dikkat:"DİKKAT",bilgi:"BİLİYOR MUYDUN?",tasarruf:"TASARRUF"};
@@ -2666,7 +2666,8 @@ const TPL=[
   size:(g,k,v)=>{const o=isimGeo(g,k,v);return [o.w,o.h]},paint:isimPaint},
  {id:"fiyat",name:"Fiyat Etiketi",desc:"Tek başına duran fiyat etiketi: ne olduğu, dev fiyat ve altında not; fiyat sayarak gelir.",pos:"alt-sag",secs:5,
   fields:[{k:"label",l:"Ne fiyatı (boş bırakılabilir)",d:"GİRİŞ ÜCRETİ"},{k:"price",l:"Fiyat",d:"12 €"},{k:"note",l:"Alt not (boş bırakılabilir)",d:"Öğrenci 6 € · 7 yaş altı ücretsiz"},
-   {k:"count",l:"Fiyat sıfırdan sayarak gelsin",t:"check",d:true},{k:"scale",l:"Boyut",t:"range",d:100,min:50,max:200,unit:"%"},BOXF],
+   {k:"count",l:"Fiyat sıfırdan sayarak gelsin",t:"check",d:true},{k:"scale",l:"Boyut (hepsi birlikte)",t:"range",d:100,min:50,max:200,unit:"%"},
+   {k:"pscale",l:"Fiyatın boyutu",t:"range",d:100,min:40,max:200,unit:"%"},{k:"tscale",l:"Başlık ve notun boyutu",t:"range",d:100,min:40,max:200,unit:"%"},BOXF],
   size:(g,k,v)=>{const o=fiyatGeo(g,k,v);return [o.w,o.h]},paint:fiyatPaint},
  {id:"ipucu",name:"İpucu Kartı",desc:"İkonlu kısa tavsiye kartı: ipucu, dikkat, biliyor muydun ya da tasarruf.",pos:"alt-sag",edge:"right",inDur:1,outDur:.8,secs:7,
   fields:[{k:"kind",l:"Tür",t:"select",d:"ipucu",opts:[["ipucu","İpucu (ampul)"],["dikkat","Dikkat (ünlem)"],["bilgi","Biliyor muydun? (i)"],["tasarruf","Tasarruf (€)"]]},
