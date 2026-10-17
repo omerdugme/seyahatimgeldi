@@ -1140,7 +1140,7 @@ function hotelPaint(g,k,v,e,w,h){
   g.beginPath(); g.moveTo(0,0); g.lineTo(w-r,0); g.arcTo(w,0,w,r,r); g.lineTo(w,h-r); g.arcTo(w,h,w-r,h,r); g.lineTo(0,h); g.closePath(); g.fill(); g.restore();
   g.fillStyle=e.accent; g.textAlign="left"; g.textBaseline="alphabetic"; g.font=Fn(600,o.fs);
   v._l.forEach((l,i)=>g.fillText(l,o.pad,o.base+i*o.step));
-  const q=qrFor((v.url||"").trim(),"M");
+  const q=qrFor(webUrl(v.url),"M");
   if(q){const m=q.getModuleCount(), c=o.qs/m; g.fillStyle="#000";
     for(let rr2=0;rr2<m;rr2++)for(let cc=0;cc<m;cc++)if(q.isDark(rr2,cc))g.fillRect(o.pad+cc*c-.25,o.qy+rr2*c-.25,c+.5,c+.5)}
   else{g.fillStyle=MUTE; g.textAlign="center"; g.font=Fn(500,w*.045); g.fillText("QR için bağlantı gir",w/2,o.qy+o.qs/2)}
@@ -1159,7 +1159,9 @@ function drawQR(g,q,x,y,size){
   rr(g,m-a/2,m-a/2,a,a,a*.27); g.stroke(); g.beginPath(); g.arc(m,m,a*.22,0,7); g.stroke(); g.beginPath(); g.arc(m+a*.27,m-a*.27,a*.055,0,7); g.fill();
   g.restore();
 }
-const igUrl=v=>{const u=(v.qr||"").trim(); if(u)return u; const m=/@([A-Za-z0-9._]+)/.exec(v.text||""); return m?"https://www.instagram.com/"+m[1]:""};
+const webUrl=u=>{u=(u||"").trim(); if(!u)return ""; if(/^[a-z][a-z0-9+.-]*:/i.test(u))return u; return /\s/.test(u)?u:"https://"+u.replace(/^\/+/,"")}; // şemasız bağlantı (instagram.com/…) QR'da arama metni olarak okunmasın
+const igUrl=v=>{let u=(v.qr||"").trim(); if(u){const h=/^@?([A-Za-z0-9._]+)$/.exec(u); if(h&&(u[0]==="@"||!/\./.test(u)))return "https://www.instagram.com/"+h[1]; return webUrl(u)}
+  const m=/@([A-Za-z0-9._]+)/.exec(v.text||""); return m?"https://www.instagram.com/"+m[1].toLowerCase():""}; // @hesap ya da yalnızca hesap adı yazılırsa Instagram profiline gider
 const igTimes=v=>{const s=IG0+IGE+Math.max(0,+v.big||0), D=s+IGS+Math.max(.5,+v.small||4); return {s,D}};
 function igPaint(g,W,H,k,v,e){
   g.fillStyle="#fff"; g.fillRect(0,0,W,H);
@@ -2439,7 +2441,7 @@ function qrkGeo(g,k,v){
 function qrkPaint(g,k0,v,e,w,h){
   const o=qrkGeo(g,k0,v), k=o.k, dark=v.style==="dark", ink=dark?"#fff":"#1d1a17";
   g.save(); g.shadowColor="rgba(0,0,0,.28)"; g.shadowBlur=24*k; g.shadowOffsetY=7*k; rr(g,0,0,w,h,18*k); g.fillStyle=dark?"#141210":"#fff"; g.fill(); g.restore();
-  const x0=o.pad, y0=(h-o.qs)/2, q=qrFor((v.url||"").trim(),"M");
+  const x0=o.pad, y0=(h-o.qs)/2, q=qrFor(webUrl(v.url),"M");
   if(dark){rr(g,x0-6*k,y0-6*k,o.qs+12*k,o.qs+12*k,10*k); g.fillStyle="#fff"; g.fill()} // koyu kartta qr beyaz zemin üstünde kalır ki okunsun
   if(q){const m=q.getModuleCount(), c=o.qs/m; g.fillStyle="#000"; for(let r=0;r<m;r++)for(let cc=0;cc<m;cc++)if(q.isDark(r,cc))g.fillRect(x0+cc*c-.25,y0+r*c-.25,c+.5,c+.5)}
   else{g.fillStyle="#8a837c"; g.textAlign="center"; g.textBaseline="middle"; g.font=Fn(500,18*k); g.fillText("bağlantı gir",x0+o.qs/2,y0+o.qs/2)}
@@ -2791,7 +2793,7 @@ const TPL=[
  {id:"instagram",name:"Instagram Tanıtım",desc:"Soldan yazı ve QR, sağdan telefon girer; telefon küçülerek tam görünür.",pos:"orta",full:igPaint,
   dur:v=>igTimes(v).D+($("exit2").checked?KX:0),rest:v=>igTimes(v).D-.2,
   fields:[{k:"text",l:"Yazı (@hesap siyah yazılır)",t:"area",rows:7,d:"SPLİT SEYAHATİNİZİ\nKOLAYLAŞTIRACAK TÜM ÖNERİLER\nİÇİN @seyahatimgeldi INSTAGRAM\nHESABIMIZDAKİ POSTLARA VE ÖNE\nÇIKAN HİKAYELERİMİZE GÖZ\nATMAYI UNUTMAYIN."},
-   {k:"qr",l:"QR bağlantısı (boş bırakırsan @hesaptan üretilir)",d:""},
+   {k:"qr",l:"QR bağlantısı ya da @hesap (boş bırakırsan yazıdaki @hesaptan üretilir)",d:""},
    {k:"media",l:"Telefon ekranı (video ya da görsel)",t:"media",d:"m3"},
    {k:"frame",l:"Telefon rengi",t:"color",d:"#d6622d"},
    {k:"spin",l:"Küçülürken dönüş",t:"select",d:"y",opts:[["none","Dönmesin"],["y","Kendi ekseninde 360° (3B)"],["z","Düz 360° (saat yönünde)"]]},
