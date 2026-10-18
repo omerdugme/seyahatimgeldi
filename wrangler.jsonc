@@ -1,0 +1,6 @@
+{
+  // Cloudflare Workers: depodaki statik dosyaları (index.html) yayınlar
+  "name": "seyahatimgeldi",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "." }
+}
