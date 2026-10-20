@@ -9,7 +9,7 @@ label{display:flex;gap:8px;align-items:center;font-size:14px;color:#c9c1b8}#m{mi
 <label><input type="checkbox" id="r" checked> Bu cihazda hatırla</label><button id="b">Aç</button><div id="m" role="status"></div></form>
 <script>
 // şifreli uygulama ayrı dosyada (app.enc.json): giriş sayfası anında açılır, veri yalnızca şifre girilince indirilir
-let DP=null; const getD=()=>DP||(DP=fetch("app.enc.json?v=a3eef705124a",{cache:"force-cache"}).then(r=>{if(!r.ok)throw new Error("veri");return r.json()}).catch(e=>{DP=null;throw e}));
+let DP=null; const getD=()=>DP||(DP=fetch("app.enc.json?v=4ba88fdd13e4",{cache:"force-cache"}).then(r=>{if(!r.ok)throw new Error("veri");return r.json()}).catch(e=>{DP=null;throw e}));
 const u=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function open_(pw){ const D=await getD();
   const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
