@@ -9,9 +9,16 @@ label{display:flex;gap:8px;align-items:center;font-size:14px;color:#c9c1b8}#m{mi
 <label><input type="checkbox" id="r" checked> Bu cihazda hatırla</label><button id="b">Aç</button><div id="m" role="status"></div></form>
 <script>
 // şifreli uygulama ayrı dosyada (app.enc.json): giriş sayfası anında açılır, veri yalnızca şifre girilince indirilir
-let DP=null; const getD=()=>DP||(DP=fetch("app.enc.json?v=4ba88fdd13e4",{cache:"force-cache"}).then(r=>{if(!r.ok)throw new Error("veri");return r.json()}).catch(e=>{DP=null;throw e}));
+// indirme ilerlemesi ekranda görünür; takılırsa 90 sn sonra uyarır
+let DP=null, PCT=0; const say=t=>{const el=document.getElementById("m"); if(el)el.textContent=t};
+const getD=()=>DP||(DP=(async()=>{const ac=new AbortController(), to=setTimeout(()=>ac.abort(),90000);
+  try{const r=await fetch("app.enc.json?v=1d9f764c0bb7",{signal:ac.signal}); if(!r.ok)throw new Error("veri");
+    const tot=+r.headers.get("content-length")||0; if(!r.body){const j=await r.json(); PCT=100; return j}
+    const rd=r.body.getReader(), parts=[]; let got=0; for(;;){const {done,value}=await rd.read(); if(done)break; parts.push(value); got+=value.length; PCT=tot?Math.min(99,Math.round(got/tot*100)):0; if(window.__waiting)say(tot?"İndiriliyor… %"+PCT:"İndiriliyor… "+(got/1048576).toFixed(1)+" MB")}
+    const buf=new Uint8Array(got); let o=0; for(const p of parts){buf.set(p,o); o+=p.length} PCT=100; return JSON.parse(new TextDecoder().decode(buf))}
+  catch(e){DP=null; throw (e&&e.name==="AbortError")?new Error("veri"):e} finally{clearTimeout(to)}})());
 const u=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-async function open_(pw){ const D=await getD();
+async function open_(pw){ window.__waiting=true; if(PCT<100)say("İndiriliyor…"); const D=await getD(); say("Açılıyor…");
   const base=await crypto.subtle.importKey("raw",new TextEncoder().encode(pw),"PBKDF2",false,["deriveKey"]);
   const key=await crypto.subtle.deriveKey({name:"PBKDF2",salt:u(D.s),iterations:D.n,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["decrypt"]);
   const html=new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:u(D.i)},key,u(D.c)));
