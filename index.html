@@ -6,13 +6,13 @@ input[type=password]{font:inherit;padding:12px 14px;border-radius:8px;border:1px
 button{font:inherit;font-weight:700;padding:12px;border:0;border-radius:8px;background:#e54c01;color:#fff;cursor:pointer}button:disabled{opacity:.6}
 label{display:flex;gap:8px;align-items:center;font-size:14px;color:#c9c1b8}#m{min-height:1.4em;font-size:14px;color:#ff9b6b}</style></head>
 <body><form id="f" onsubmit="return false"><h1>Seyahat Video <b>Stüdyosu</b></h1><input type="password" id="p" placeholder="Şifre" autocomplete="current-password" autofocus aria-label="Şifre">
-<label><input type="checkbox" id="r" checked> Bu cihazda hatırla</label><button id="b">Aç</button><div id="m" role="status"></div><div style="font-size:11px;color:#6b635b">sürüm 40bc666fbe6a</div></form>
+<label><input type="checkbox" id="r" checked> Bu cihazda hatırla</label><button id="b">Aç</button><div id="m" role="status"></div><div style="font-size:11px;color:#6b635b">sürüm 8bc14ccd8db2</div></form>
 <script>
 // şifreli uygulama ayrı dosyada (app.enc.json): giriş sayfası anında açılır, veri yalnızca şifre girilince indirilir
 // indirme ilerlemesi ekranda görünür; takılırsa 90 sn sonra uyarır
 let DP=null, PCT=0; const say=t=>{const el=document.getElementById("m"); if(el)el.textContent=t};
 const getD=()=>DP||(DP=(async()=>{const ac=new AbortController(), to=setTimeout(()=>ac.abort(),90000);
-  try{const r=await fetch("app.enc.bin?v=40bc666fbe6a",{signal:ac.signal}); if(!r.ok)throw new Error("veri");
+  try{const r=await fetch("app.enc.bin?v=8bc14ccd8db2",{signal:ac.signal}); if(!r.ok)throw new Error("veri");
     const tot=+r.headers.get("content-length")||0; if(!r.body){const buf=new Uint8Array(await r.arrayBuffer()); PCT=100; return {s:buf.slice(0,16),i:buf.slice(16,28),c:buf.slice(28),n:600000}}
     const rd=r.body.getReader(), parts=[]; let got=0; for(;;){const {done,value}=await rd.read(); if(done)break; parts.push(value); got+=value.length; PCT=tot?Math.min(99,Math.round(got/tot*100)):0; if(window.__waiting)say(tot?"İndiriliyor… %"+PCT:"İndiriliyor… "+(got/1048576).toFixed(1)+" MB")}
     const buf=new Uint8Array(got); let o=0; for(const p of parts){buf.set(p,o); o+=p.length} PCT=100; return {s:buf.slice(0,16),i:buf.slice(16,28),c:buf.slice(28),n:600000}}
