@@ -1,16 +1,16 @@
 # SEYAHATİMGELDİ
 
-Seyahat videoları için grafik stüdyosu ve Premiere Pro plugin'i.
+A graphics studio and Premiere Pro plugin for travel videos.
 
-Videoların tüm grafiklerini tek panelden üretir:
+Creates every graphic a travel video needs from one panel:
 
-- **Ulaşım:** A'dan B'ye animasyonlu rota, ulaşım türüyle
-- **Bölüm ekranları:** Havalimanı & Ulaşım, Konaklama, Gezilecek Yerler, Yeme & İçme, Alışveriş, Tavsiyeler
-- **Bilgi bantları:** Konum, konaklama, tur, hesap ekstresi
-- **Sosyal:** Instagram ve YouTube tanıtımları, kapak görselleri
-- **Kayan çok sahneli içerik yapısı**
+- **Transport:** animated A-to-B route maps, with the mode of transport
+- **Section screens:** Airport & Transport, Stays, Places to Visit, Food & Drink, Shopping, Tips
+- **Info bands:** location, stay, tour, bank statement
+- **Social:** Instagram and YouTube promos, thumbnails
+- **Sliding multi-scene content layout**
 
-Turuncu (#E54C01) ve Satoshi ile tutarlı; 4–6 saniyelik videolarda okunur süre.
+Consistent with the channel's look (orange #E54C01, Satoshi), with on-screen text timed to be readable in 4–6 second clips.
 
 ---
 Ömer Düğme · [@omerdugme](https://github.com/omerdugme)
